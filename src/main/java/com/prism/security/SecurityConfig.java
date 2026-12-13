@@ -1,5 +1,6 @@
 package com.prism.security;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -20,8 +21,16 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, VirtualKeyAuthenticationFilter keyFilter,
-                                                   AdminTokenFilter adminFilter) throws Exception {
+                                                   AdminTokenFilter adminFilter,
+                                                   @Value("${prism.frame-ancestors:'self'}") String frameAncestors)
+            throws Exception {
         http
+                // Who may embed the console in a frame. Default: only Prism itself. Hosts that show the
+                // app inside their own page (e.g. Hugging Face Spaces) add their origin via
+                // PRISM_FRAME_ANCESTORS. CSP frame-ancestors replaces the all-or-nothing X-Frame-Options.
+                .headers(h -> h
+                        .frameOptions(f -> f.disable())
+                        .contentSecurityPolicy(csp -> csp.policyDirectives("frame-ancestors " + frameAncestors)))
                 .csrf(csrf -> csrf.disable())
                 .httpBasic(b -> b.disable())
                 .formLogin(f -> f.disable())
