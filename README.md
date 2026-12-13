@@ -484,8 +484,7 @@ curl -s -X POST http://localhost:9001/admin/config -d '{"latency_ms": 0, "fail_r
 curl -s -X POST http://localhost:9001/admin/config -d '{"mode": "ok", "fail_rate": 0}'       # → back to alpha
 ```
 
-Results are in [docs/VERIFICATION_REPORT.md](docs/VERIFICATION_REPORT.md); the demo script is in
-[docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md).
+Results are in [docs/VERIFICATION_REPORT.md](docs/VERIFICATION_REPORT.md).
 
 Automated tests cover cost math and header reconciliation, the rate limiter under 64-thread
 contention, cache decisions (sample pairs, near-miss, anchors, history, system prompts),
