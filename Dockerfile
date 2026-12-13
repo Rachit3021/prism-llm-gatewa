@@ -1,5 +1,5 @@
 # Prism gateway image: builds the jar with Maven, then runs it on a slim JRE.
-# Used by docker-compose.demo.yml (local one-command demo, GitHub Codespaces, DigitalOcean).
+# Used by docker-compose.demo.yml (local one-command demo, GitHub Codespaces).
 
 # ---- build ----
 FROM maven:3.9-eclipse-temurin-21 AS build

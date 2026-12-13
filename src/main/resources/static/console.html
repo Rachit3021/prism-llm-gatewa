@@ -763,7 +763,7 @@ document.addEventListener("mousemove", e => {
 });
 
 // Token entry is an inline form (no window.prompt): works when the console is embedded in an iframe,
-// e.g. on Hugging Face Spaces, where pop-up dialogs can be blocked.
+// where pop-up dialogs can be blocked.
 function saveToken(v) {
   if (!v || !v.trim()) return;
   token = v.trim();

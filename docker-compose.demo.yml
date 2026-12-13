@@ -3,7 +3,7 @@
 #   docker compose -f docker-compose.demo.yml up -d --build
 #   open http://localhost:8080   (admin token: prism-admin-dev, or PRISM_ADMIN_TOKEN)
 #
-# Used as-is by GitHub Codespaces (.devcontainer) and the DigitalOcean guide (docs/DEPLOY_DIGITALOCEAN.md).
+# Used as-is by GitHub Codespaces (.devcontainer).
 # Independent of docker-compose.yml (the local dev database): its own project name, containers and volume.
 #
 # Optional settings, read from the shell or from a .env file next to this file:

@@ -26,7 +26,7 @@ public class SecurityConfig {
             throws Exception {
         http
                 // Who may embed the console in a frame. Default: only Prism itself. Hosts that show the
-                // app inside their own page (e.g. Hugging Face Spaces) add their origin via
+                // app inside their own page (an iframe) add their origin via
                 // PRISM_FRAME_ANCESTORS. CSP frame-ancestors replaces the all-or-nothing X-Frame-Options.
                 .headers(h -> h
                         .frameOptions(f -> f.disable())

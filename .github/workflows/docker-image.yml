@@ -1,7 +1,6 @@
-# Builds the gateway images on every push to main and publishes them to GitHub Container Registry,
-# so small servers (e.g. a 1 GB DigitalOcean Droplet) only download and run it instead of compiling Java.
-#   ghcr.io/<owner>/<repo>:latest  (gateway only, for docker-compose.demo.yml)
-#   ghcr.io/<owner>/<repo>:space   (all-in-one, for Hugging Face Spaces)
+# Builds the gateway image on every push to main and publishes it to GitHub Container Registry, so the
+# demo stack (docker-compose.demo.yml) can pull it instead of compiling Java:
+#   ghcr.io/<owner>/<repo>:latest   and   ghcr.io/<owner>/<repo>:sha-<commit>
 name: Publish gateway image
 
 on:
@@ -44,36 +43,3 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-
-  # All-in-one image (gateway + PostgreSQL + mocks) for Hugging Face Spaces: ghcr.io/<owner>/<repo>:space
-  space-image:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: docker/setup-buildx-action@v3
-
-      - uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ghcr.io/${{ github.repository }}
-          tags: |
-            type=raw,value=space
-            type=sha,prefix=space-sha-
-
-      - uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: deploy/huggingface/Dockerfile
-          platforms: linux/amd64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha,scope=space
-          cache-to: type=gha,mode=max,scope=space

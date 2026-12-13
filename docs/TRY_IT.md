@@ -1,7 +1,6 @@
 # Try Prism in 5 minutes
 
-Works the same in **GitHub Codespaces**, on the **live DigitalOcean deployment**, and **locally with
-Docker**. Every step is a copy-paste command or a click in the ops console.
+Works the same in **GitHub Codespaces**, **locally with Docker**, and on a live link shared by the author. Every step is a copy-paste command or a click in the ops console.
 
 ## 0. Pick where to run it
 
