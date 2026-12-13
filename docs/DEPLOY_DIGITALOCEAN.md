@@ -11,13 +11,12 @@ push (`.github/workflows/docker-image.yml`) and publishes it to GitHub Container
 only downloads and runs it. Measured memory under load with the settings below: gateway ~400 MB,
 PostgreSQL ~85 MB, both mocks ~35 MB, about 520 MB in total. A swap file adds a safety margin.
 
-## 0. One-time: make the image public (on GitHub)
+## 0. Check the image exists (on GitHub)
 
-After the first push, GitHub Actions publishes the image (repo → **Actions** tab, wait for the green tick).
-New packages are private, so make it downloadable without a login:
-
-1. Open `https://github.com/Rachit3021?tab=packages` → click **prism-llm-gatewa**.
-2. **Package settings** (right side) → **Danger Zone** → **Change visibility** → **Public** → confirm.
+Every push to `main` triggers the **Actions** tab's "Publish gateway image" workflow. Wait for the green
+tick. The image (`ghcr.io/rachit3021/prism-llm-gatewa:latest`) is public because the repository is public.
+If a `pull` ever says *denied*: `https://github.com/Rachit3021?tab=packages` → **prism-llm-gatewa** →
+**Package settings** → **Change visibility** → **Public**.
 
 ## 1. Create the Droplet
 
@@ -76,7 +75,7 @@ docker compose -f docker-compose.demo.yml logs gateway | grep "Started PrismAppl
 If the last command prints nothing, wait 20 seconds and run it again. The containers restart
 automatically after a crash or a reboot.
 
-> `pull` fails with "denied" or "unauthorized"? The image is still private: do step 0.
+> `pull` fails with "denied" or "unauthorized"? See step 0.
 
 ## 5. Open the firewall
 
@@ -113,7 +112,7 @@ docker compose -f docker-compose.demo.yml pull && docker compose -f docker-compo
 
 | Symptom | Fix |
 |---|---|
-| `pull` says denied/unauthorized | Make the package public (step 0). |
+| `pull` says denied/unauthorized | Check the package is public (step 0). |
 | Console says "Cannot reach the gateway" | `docker compose -f docker-compose.demo.yml ps`: all four services should be *Up*. Check `logs gateway`. |
 | Page doesn't load at all | Firewall rule for TCP 8080 is missing (step 5), or you used `https://` instead of `http://`. |
 | Gateway restarts repeatedly | `free -h`: swap should show 2.0G (step 2). Check `logs gateway` for the error. |
