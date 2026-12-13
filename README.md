@@ -12,8 +12,10 @@ Built with Java 21 · Spring Boot 4 · PostgreSQL 16 + pgvector · Flyway · Web
 
 | Option | How |
 |---|---|
+| **Console demo** (instant, read-only) | **<https://rachit3021.github.io/prism-llm-gatewa/>**: the ops console on GitHub Pages, showing a snapshot of a real test run (requests, failover drill, cache hits, rate-limit and budget rejections, routing eval). Nothing to start; nothing is live. |
 | **GitHub Codespaces** (one click, runs in the browser) | [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/Rachit3021/prism-llm-gatewa?quickstart=1) <br>Starts PostgreSQL, both mock providers and the gateway, then opens the ops console (first start ~3–5 min). Admin token: `prism-admin-dev`. |
 | **Docker** (only Docker needed: no Java, Maven or Python) | `docker compose -f docker-compose.demo.yml up -d --build`, then open <http://localhost:8080> |
+| **Live link for a review call** | The author can share a temporary public link to a running copy (Cloudflare quick tunnel, no OpenRouter key). |
 | **Own server** | Deployment guides: [DigitalOcean Droplet](docs/DEPLOY_DIGITALOCEAN.md) or [Hugging Face Spaces](docs/DEPLOY_HUGGINGFACE.md) (all-in-one container). |
 
 Then follow **[docs/TRY_IT.md](docs/TRY_IT.md)**: a 5-minute walkthrough of streaming, the cache, budgets, rate
