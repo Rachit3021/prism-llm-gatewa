@@ -8,6 +8,17 @@ similar repeats from a **per-key semantic cache**, and meters every request, tok
 
 Built with Java 21 · Spring Boot 4 · PostgreSQL 16 + pgvector · Flyway · WebClient (Reactor Netty).
 
+## Try it without installing anything
+
+| Option | How |
+|---|---|
+| **GitHub Codespaces** (one click, runs in the browser) | [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/Rachit3021/prism-llm-gatewa?quickstart=1) <br>Starts PostgreSQL, both mock providers and the gateway, then opens the ops console (first start ~3–5 min). Admin token: `prism-admin-dev`. |
+| **Docker** (only Docker needed: no Java, Maven or Python) | `docker compose -f docker-compose.demo.yml up -d --build`, then open <http://localhost:8080> |
+| **Live deployment** | See [docs/DEPLOY_DIGITALOCEAN.md](docs/DEPLOY_DIGITALOCEAN.md) for running it on a DigitalOcean Droplet. |
+
+Then follow **[docs/TRY_IT.md](docs/TRY_IT.md)**: a 5-minute walkthrough of streaming, the cache, budgets, rate
+limits, smart routing and live failover.
+
 - [Quick start](#quick-start)
 - [Seeded demo keys](#seeded-demo-keys)
 - [API](#api)
