@@ -1,0 +1,32 @@
+{
+  // One-click demo in GitHub Codespaces: starts PostgreSQL, both mock providers and the gateway
+  // (docker-compose.demo.yml) and opens the ops console. Nothing is installed on the reviewer's machine.
+  "name": "Prism LLM Gateway",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+  },
+  "hostRequirements": {
+    "cpus": 4,
+    "memory": "8gb"
+  },
+  // Optional: a reviewer can add an OPENROUTER_API_KEY Codespaces secret to enable the LLM routing
+  // judge and real embeddings. Without it the gateway uses its offline router and lexical embeddings.
+  "secrets": {
+    "OPENROUTER_API_KEY": {
+      "description": "Optional. Enables the LLM routing judge and remote embeddings; the demo works without it."
+    }
+  },
+  "postStartCommand": "bash .devcontainer/start-demo.sh",
+  "forwardPorts": [8080, 9001, 9002],
+  "portsAttributes": {
+    "8080": { "label": "Prism gateway + ops console", "onAutoForward": "openBrowser" },
+    "9001": { "label": "mock provider alpha (failure injection)", "onAutoForward": "silent" },
+    "9002": { "label": "mock provider beta (failure injection)", "onAutoForward": "silent" }
+  },
+  "customizations": {
+    "codespaces": {
+      "openFiles": ["docs/TRY_IT.md"]
+    }
+  }
+}

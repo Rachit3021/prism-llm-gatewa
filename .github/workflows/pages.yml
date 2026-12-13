@@ -1,0 +1,48 @@
+# Publishes the ops console in demo mode to GitHub Pages: a static, read-only snapshot of a real test
+# run (deploy/pages/demo-snapshot.json). Free, always on, nothing to install.
+#   https://<owner>.github.io/<repo>/
+# One-time setup (done): repository Settings -> Pages -> Source: "GitHub Actions".
+name: Publish console demo (GitHub Pages)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - src/main/resources/static/console.html
+      - deploy/pages/**
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Assemble site
+        run: |
+          mkdir -p site
+          cp src/main/resources/static/console.html site/index.html
+          cp deploy/pages/demo-snapshot.json site/
+          touch site/.nojekyll
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - id: deployment
+        uses: actions/deploy-pages@v4

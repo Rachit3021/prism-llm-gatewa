@@ -1,0 +1,143 @@
+# One-command Prism stack: gateway + PostgreSQL (pgvector) + two mock providers. See README "Run with Docker".
+#
+#   docker compose -f docker-compose.demo.yml up -d --build
+#   open http://localhost:8080   (admin token: prism-admin-dev, or PRISM_ADMIN_TOKEN)
+#
+# Provided test scripts, run in containers (no Python needed on the host):
+#   docker compose -f docker-compose.demo.yml run --rm smoke-test
+#   docker compose -f docker-compose.demo.yml run --rm load-test
+#   docker compose -f docker-compose.demo.yml run --rm routing-eval
+#
+# Used as-is by GitHub Codespaces (.devcontainer).
+# Independent of docker-compose.yml (the local dev database): its own project name, containers and volume.
+#
+# Optional settings, read from the shell or from a .env file next to this file:
+#   PRISM_ADMIN_TOKEN    admin/console token (change it for any public deployment)
+#   OPENROUTER_API_KEY   enables the LLM routing judge + real embeddings (offline fallbacks otherwise)
+#   PRISM_PORT           host port for the gateway (default 8080)
+#   ALPHA_PORT/BETA_PORT host ports for the mocks' failure-injection API (default 9001/9002, localhost only)
+#   PRISM_JAVA_OPTS      JVM memory settings, e.g. "-Xmx320m -Xss512k" on a 1 GB server
+#   PRISM_IMAGE          prebuilt gateway image (default: the one GitHub Actions publishes)
+#
+# Build from source:          docker compose -f docker-compose.demo.yml up -d --build
+# Use the prebuilt image:     docker compose -f docker-compose.demo.yml pull && \
+#                             docker compose -f docker-compose.demo.yml up -d --no-build
+
+name: prism-demo
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: prism
+      POSTGRES_USER: prism_user
+      POSTGRES_PASSWORD: prism_demo_password   # internal only: the database port is not published
+    volumes:
+      - prism_demo_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U prism_user -d prism"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  alpha:
+    image: python:3.12-slim
+    restart: unless-stopped
+    command: ["python", "-u", "/app/mock_provider.py", "--port", "9001", "--name", "alpha"]
+    volumes:
+      - ./scripts:/app:ro
+    ports:
+      # Localhost only: the failure-injection API must not be reachable from the internet.
+      - "127.0.0.1:${ALPHA_PORT:-9001}:9001"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9001/health', timeout=2)"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  beta:
+    image: python:3.12-slim
+    restart: unless-stopped
+    command: ["python", "-u", "/app/mock_provider.py", "--port", "9002", "--name", "beta"]
+    volumes:
+      - ./scripts:/app:ro
+    ports:
+      - "127.0.0.1:${BETA_PORT:-9002}:9002"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9002/health', timeout=2)"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  gateway:
+    image: ${PRISM_IMAGE:-ghcr.io/rachit3021/prism-llm-gatewa:latest}
+    build: .
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      alpha:
+        condition: service_healthy
+      beta:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/prism
+      DB_USER: prism_user
+      DB_PASSWORD: prism_demo_password
+      PRISM_ALPHA_URL: http://alpha:9001/v1
+      PRISM_BETA_URL: http://beta:9002/v1
+      PRISM_ADMIN_TOKEN: ${PRISM_ADMIN_TOKEN:-prism-admin-dev}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_BASE_URL: ${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
+      JAVA_TOOL_OPTIONS: ${PRISM_JAVA_OPTS:--XX:MaxRAMPercentage=75}
+    ports:
+      - "${PRISM_PORT:-8080}:8080"
+    healthcheck:
+      # 200 once the gateway is up and its database answers (Flyway migrations + key seeding done).
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8080/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 20s
+
+  # ---- Provided test scripts as one-off containers (profile "test": never started by `up`) ----
+  smoke-test:
+    image: python:3.12-slim
+    profiles: ["test"]
+    depends_on:
+      gateway:
+        condition: service_healthy
+    volumes:
+      - ./scripts:/scripts:ro
+    entrypoint: ["python", "-u", "/scripts/smoke_test.py", "--url", "http://gateway:8080",
+                 "--key", "prism-sk-search-1a2b3c", "--model", "fast"]
+
+  load-test:
+    image: python:3.12-slim
+    profiles: ["test"]
+    depends_on:
+      gateway:
+        condition: service_healthy
+    volumes:
+      - ./scripts:/scripts:ro
+    # 30 requests, 10 at a time, on the free-tier key (10 requests/minute): expect 10 accepted, 20 x 429.
+    entrypoint: ["python", "-u", "/scripts/load_test.py", "--url", "http://gateway:8080",
+                 "--key", "prism-sk-free-7g8h9i", "--model", "fast",
+                 "--requests", "30", "--concurrency", "10", "--rpm-limit", "10"]
+
+  routing-eval:
+    image: python:3.12-slim
+    profiles: ["test"]
+    depends_on:
+      gateway:
+        condition: service_healthy
+    volumes:
+      - ./scripts:/scripts:ro
+    environment:
+      PRISM_ADMIN_TOKEN: ${PRISM_ADMIN_TOKEN:-prism-admin-dev}
+    # Extra arguments are appended, e.g. `run --rm routing-eval --file routing_eval_holdout.jsonl`.
+    entrypoint: ["sh", "-c", "exec python -u /scripts/routing_eval.py --url http://gateway:8080 --admin-token \"$$PRISM_ADMIN_TOKEN\" \"$$@\"", "--"]
+
+volumes:
+  prism_demo_pg:
