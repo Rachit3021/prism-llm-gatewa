@@ -11,6 +11,12 @@
 #   OPENROUTER_API_KEY   enables the LLM routing judge + real embeddings (offline fallbacks otherwise)
 #   PRISM_PORT           host port for the gateway (default 8080)
 #   ALPHA_PORT/BETA_PORT host ports for the mocks' failure-injection API (default 9001/9002, localhost only)
+#   PRISM_JAVA_OPTS      JVM memory settings, e.g. "-Xmx320m -Xss512k" on a 1 GB server
+#   PRISM_IMAGE          prebuilt gateway image (default: the one GitHub Actions publishes)
+#
+# Build from source:          docker compose -f docker-compose.demo.yml up -d --build
+# Use the prebuilt image:     docker compose -f docker-compose.demo.yml pull && \
+#                             docker compose -f docker-compose.demo.yml up -d --no-build
 
 name: prism-demo
 
@@ -50,6 +56,7 @@ services:
       - "127.0.0.1:${BETA_PORT:-9002}:9002"
 
   gateway:
+    image: ${PRISM_IMAGE:-ghcr.io/rachit3021/prism-llm-gatewa:latest}
     build: .
     restart: unless-stopped
     depends_on:
@@ -68,6 +75,7 @@ services:
       PRISM_ADMIN_TOKEN: ${PRISM_ADMIN_TOKEN:-prism-admin-dev}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       OPENROUTER_BASE_URL: ${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
+      JAVA_TOOL_OPTIONS: ${PRISM_JAVA_OPTS:--XX:MaxRAMPercentage=75}
     ports:
       - "${PRISM_PORT:-8080}:8080"
 
