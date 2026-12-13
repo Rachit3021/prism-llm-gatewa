@@ -91,4 +91,9 @@ public class Tenant {
     public OffsetDateTime getUpdatedAt() {
         return updatedAt;
     }
+
+    // Used by seeding to keep the tenant budget in sync with seed data.
+    public void setMonthlyBudgetUsd(BigDecimal monthlyBudgetUsd) {
+        this.monthlyBudgetUsd = monthlyBudgetUsd;
+    }
 }

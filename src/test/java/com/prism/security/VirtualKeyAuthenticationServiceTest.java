@@ -40,7 +40,7 @@ class VirtualKeyAuthenticationServiceTest {
                 new VirtualKeyAuthenticationService(hasher, repository);
 
         // Try authenticating with an empty key.
-        Optional<VirtualKey> result = service.authenticate("");
+        Optional<ApiKeyPrincipal> result = service.authenticate("");
 
         // Authentication should fail.
         assertTrue(result.isEmpty());
@@ -66,7 +66,7 @@ class VirtualKeyAuthenticationServiceTest {
                 .thenReturn(Optional.empty());
 
         // Attempt authentication.
-        Optional<VirtualKey> result = service.authenticate(rawKey);
+        Optional<ApiKeyPrincipal> result = service.authenticate(rawKey);
 
         // Authentication should fail.
         assertTrue(result.isEmpty());
@@ -96,7 +96,7 @@ class VirtualKeyAuthenticationServiceTest {
                 .thenReturn(Optional.of(virtualKey));
 
         // Attempt authentication.
-        Optional<VirtualKey> result = service.authenticate(rawKey);
+        Optional<ApiKeyPrincipal> result = service.authenticate(rawKey);
 
         // The expired key must be rejected.
         assertTrue(result.isEmpty());
@@ -132,7 +132,7 @@ class VirtualKeyAuthenticationServiceTest {
                 .thenReturn(Optional.of(virtualKey));
 
         // Attempt authentication.
-        Optional<VirtualKey> result = service.authenticate(rawKey);
+        Optional<ApiKeyPrincipal> result = service.authenticate(rawKey);
 
         // Authentication must fail because the tenant is inactive.
         assertTrue(result.isEmpty());
@@ -161,18 +161,29 @@ class VirtualKeyAuthenticationServiceTest {
 
         // The tenant is active.
         when(tenant.getStatus()).thenReturn("ACTIVE");
+        when(tenant.getName()).thenReturn("search");
+
+        // Policy fields copied into the authenticated principal.
+        java.util.UUID keyId = java.util.UUID.randomUUID();
+        when(virtualKey.getId()).thenReturn(keyId);
+        when(virtualKey.getRpmLimit()).thenReturn(60);
+        when(virtualKey.getMonthlyBudgetUsd()).thenReturn(java.math.BigDecimal.TEN);
+        when(virtualKey.getModelAllowlist()).thenReturn(java.util.List.of("fast"));
 
         // Simulate finding this key in the database.
         when(repository.findByKeyHashAndActiveTrue(hasher.hash(rawKey)))
                 .thenReturn(Optional.of(virtualKey));
 
         // Attempt authentication.
-        Optional<VirtualKey> result = service.authenticate(rawKey);
+        Optional<ApiKeyPrincipal> result = service.authenticate(rawKey);
 
         // Authentication should succeed.
         assertTrue(result.isPresent());
 
-        // The returned key should be the same entity found by the repository.
-        assertSame(virtualKey, result.get());
+        // The principal is a snapshot of the key found by the repository.
+        assertEquals(keyId, result.get().keyId());
+        assertEquals("search", result.get().team());
+        assertTrue(result.get().allows("fast"));
+        assertFalse(result.get().allows("smart"));
     }
 }

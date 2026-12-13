@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prism · Ops Console</title>
+<style>
+  /* ---------- Design tokens (light) ---------- */
+  :root {
+    color-scheme: light;
+    --page: #f6f7f9; --surface: #ffffff; --surface-2: #f9fafb; --sidebar: #0f172a;
+    --ink: #191919; --ink-2: #5f6670; --ink-3: #8a919b;
+    --line: #e7e9ee; --line-strong: #d3d7de;
+    --accent: #257de0; --accent-soft: #e8f1fc; --accent-ink: #1b64be;
+    --series-served: #257de0; --series-cache: #00b894;
+    --good: #0aac23; --good-ink: #006c10; --good-soft: #e7f7ea;
+    --warn: #fbb315; --warn-ink: #8a5a00; --warn-soft: #fff6e0;
+    --crit: #dc3c3d; --crit-ink: #b42324; --crit-soft: #fdecec;
+    --neutral-soft: #eef0f3;
+    --shadow: 0 1px 2px rgba(16,24,40,.06), 0 1px 3px rgba(16,24,40,.04);
+    --radius: 12px;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --surface-2: #202020; --sidebar: #111111;
+    --ink: #efefef; --ink-2: #a3a3a3; --ink-3: #7d7d7d;
+    --line: #2b2b2b; --line-strong: #3a3a3a;
+    --accent: #338ced; --accent-soft: #15273d; --accent-ink: #84b9f3;
+    --series-served: #338ced; --series-cache: #00a888;
+    --good: #0aac23; --good-ink: #53c556; --good-soft: #10240f;
+    --warn: #fbb315; --warn-ink: #fbb315; --warn-soft: #2a2108;
+    --crit: #dc3c3d; --crit-ink: #ff7b7b; --crit-soft: #2c1414;
+    --neutral-soft: #262626;
+    --shadow: none;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--page); color: var(--ink); }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  a { color: var(--accent-ink); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .num { font-variant-numeric: tabular-nums; }
+  .muted { color: var(--ink-2); }
+  .faint { color: var(--ink-3); }
+  .mono { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 12.5px; }
+
+  /* ---------- Layout ---------- */
+  .app { display: grid; grid-template-columns: 248px 1fr; min-height: 100vh; }
+  aside { background: var(--sidebar); color: #cbd5e1; display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 20px 20px 18px; color: #fff; }
+  .brand .logo { width: 30px; height: 30px; border-radius: 8px; background: linear-gradient(135deg, #338ced, #6a4ce2); display: grid; place-items: center; font-weight: 700; }
+  .brand b { font-size: 16px; letter-spacing: .2px; display: block; line-height: 1.1; }
+  .brand small { color: #94a3b8; font-size: 12px; }
+  nav { padding: 6px 12px; display: grid; gap: 2px; }
+  nav a { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 8px; color: #cbd5e1; font-weight: 500; }
+  nav a:hover { background: rgba(255,255,255,.06); text-decoration: none; color: #fff; }
+  nav a.active { background: rgba(51,140,237,.18); color: #fff; }
+  nav a svg { width: 18px; height: 18px; flex: none; opacity: .9; }
+  nav .count { margin-left: auto; font-size: 11px; background: rgba(255,255,255,.1); padding: 1px 7px; border-radius: 999px; }
+  .side-foot { margin-top: auto; padding: 16px 20px; border-top: 1px solid rgba(255,255,255,.08); font-size: 12px; display: grid; gap: 10px; }
+  .conn { display: flex; align-items: center; gap: 8px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #64748b; flex: none; }
+  .dot.live { background: #0aac23; box-shadow: 0 0 0 3px rgba(10,172,35,.2); }
+  .dot.down { background: #dc3c3d; }
+  .side-foot label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  .side-foot button { background: rgba(255,255,255,.08); border: 0; color: #e2e8f0; padding: 6px 10px; border-radius: 6px; cursor: pointer; text-align: left; }
+  .side-foot button:hover { background: rgba(255,255,255,.14); }
+
+  main { min-width: 0; padding: 28px 36px 48px; max-width: 1440px; }
+  .page-head { display: flex; align-items: flex-end; gap: 16px; margin-bottom: 22px; flex-wrap: wrap; }
+  .page-head h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: -.2px; }
+  .page-head p { margin: 0; color: var(--ink-2); max-width: 760px; }
+  .page-head .actions { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+
+  /* ---------- Cards & tiles ---------- */
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .card-head { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+  .card-head h2 { font-size: 15px; margin: 0; }
+  .card-head .sub { color: var(--ink-2); font-size: 12.5px; }
+  .card-head .right { margin-left: auto; }
+  .card-body { padding: 16px 18px; }
+  .grid { display: grid; gap: 18px; }
+  .cols-2 { grid-template-columns: 1fr 1fr; }
+  .cols-3 { grid-template-columns: repeat(3, 1fr); }
+  @media (max-width: 1100px) { .cols-2, .cols-3 { grid-template-columns: 1fr; } }
+
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 18px; }
+  .tile { padding: 16px 18px; }
+  .tile .label { color: var(--ink-2); font-size: 12.5px; font-weight: 500; display: flex; align-items: center; gap: 6px; }
+  .tile .value { font-size: 28px; font-weight: 650; margin-top: 6px; letter-spacing: -.5px; }
+  .tile .hint { color: var(--ink-3); font-size: 12px; margin-top: 2px; }
+
+  /* ---------- Buttons & inputs ---------- */
+  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--surface); cursor: pointer; font-weight: 500; }
+  .btn:hover { background: var(--surface-2); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover { filter: brightness(1.07); }
+  .btn:disabled { opacity: .55; cursor: progress; }
+  .field { padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--surface); min-width: 150px; }
+  .field:focus, .btn:focus-visible, nav a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  textarea.field { width: 100%; min-height: 88px; resize: vertical; }
+  .filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; padding: 12px 18px; border-bottom: 1px solid var(--line); }
+  .filters .grow { flex: 1; min-width: 220px; }
+
+  /* ---------- Tables ---------- */
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; vertical-align: middle; }
+  th { font-size: 12px; font-weight: 600; color: var(--ink-2); background: var(--surface-2); position: sticky; top: 0; }
+  td.r, th.r { text-align: right; font-variant-numeric: tabular-nums; }
+  tbody tr:last-child td { border-bottom: 0; }
+  tbody tr.click { cursor: pointer; }
+  tbody tr.click:hover td { background: var(--surface-2); }
+  td.wrap { white-space: normal; min-width: 240px; max-width: 420px; color: var(--ink-2); font-size: 12.5px; }
+  .note { max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-3); font-size: 12px; margin-top: 3px; }
+  .who b { display: block; }
+  .who .mono { font-size: 11.5px; color: var(--ink-3); }
+  .toggle-row { padding: 12px 18px; border-top: 1px solid var(--line); }
+  .linkbtn { border: 0; background: none; color: var(--accent-ink); cursor: pointer; padding: 0; font-weight: 500; }
+  .linkbtn:hover { text-decoration: underline; }
+  .empty { padding: 36px 18px; text-align: center; color: var(--ink-2); }
+
+  /* ---------- Badges, chips, meters ---------- */
+  .badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 1.6; }
+  .badge.good { background: var(--good-soft); color: var(--good-ink); }
+  .badge.warn { background: var(--warn-soft); color: var(--warn-ink); }
+  .badge.crit { background: var(--crit-soft); color: var(--crit-ink); }
+  .badge.info { background: var(--accent-soft); color: var(--accent-ink); }
+  .badge.neutral { background: var(--neutral-soft); color: var(--ink-2); }
+  .chip { display: inline-block; padding: 1px 8px; margin: 1px 4px 1px 0; border-radius: 6px; font-size: 12px; background: var(--neutral-soft); color: var(--ink-2); }
+  .meter { height: 8px; background: var(--neutral-soft); border-radius: 4px; overflow: hidden; min-width: 120px; }
+  .meter > span { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+  .meter.warn > span { background: var(--warn); }
+  .meter.crit > span { background: var(--crit); }
+  .budget-cell { display: grid; gap: 4px; min-width: 190px; }
+  .budget-cell .line { display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-2); gap: 10px; }
+
+  /* ---------- Segmented outcome bar ---------- */
+  .seg { display: flex; height: 14px; border-radius: 4px; overflow: hidden; gap: 2px; background: var(--surface); }
+  .seg span { display: block; height: 100%; min-width: 3px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 14px; }
+  .legend .item { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+  .legend .sw { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+  .legend .v { font-weight: 650; }
+
+  /* ---------- Lists ---------- */
+  .list { display: grid; }
+  .list .row { display: flex; align-items: center; gap: 12px; padding: 11px 18px; border-bottom: 1px solid var(--line); }
+  .list .row:last-child { border-bottom: 0; }
+  .list .row .grow { flex: 1; min-width: 0; }
+  .list .title { font-weight: 600; }
+  .list .meta { color: var(--ink-2); font-size: 12.5px; }
+
+  .chain { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .chain .node { padding: 4px 10px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--surface-2); font-size: 13px; }
+  .chain .node.primary { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+  .chain .arrow { color: var(--ink-3); }
+
+  .provider-card .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 14px; }
+  .provider-card .stat .k { font-size: 12px; color: var(--ink-2); }
+  .provider-card .stat .v { font-size: 18px; font-weight: 650; }
+
+  .callout { display: flex; gap: 12px; padding: 12px 16px; border-radius: 10px; background: var(--accent-soft); color: var(--ink); font-size: 13px; }
+  .callout b { color: var(--accent-ink); }
+  .kv { display: grid; grid-template-columns: 170px 1fr; gap: 8px 16px; font-size: 13.5px; }
+  .kv dt { color: var(--ink-2); }
+  .kv dd { margin: 0; word-break: break-word; }
+
+  /* ---------- Drawer ---------- */
+  .scrim { position: fixed; inset: 0; background: rgba(15,23,42,.35); opacity: 0; pointer-events: none; transition: opacity .15s; z-index: 20; }
+  .scrim.open { opacity: 1; pointer-events: auto; }
+  .drawer { position: fixed; top: 0; right: 0; height: 100vh; width: min(520px, 100vw); background: var(--surface); border-left: 1px solid var(--line); z-index: 21; transform: translateX(100%); transition: transform .18s ease; display: flex; flex-direction: column; }
+  .drawer.open { transform: none; }
+  .drawer header { display: flex; align-items: center; gap: 10px; padding: 18px 22px; border-bottom: 1px solid var(--line); }
+  .drawer header h3 { margin: 0; font-size: 16px; }
+  .drawer .body { overflow-y: auto; padding: 18px 22px 30px; display: grid; gap: 22px; }
+  .drawer h4 { margin: 0 0 10px; font-size: 12px; text-transform: uppercase; letter-spacing: .5px; color: var(--ink-3); }
+  .icon-btn { margin-left: auto; border: 0; background: transparent; font-size: 20px; cursor: pointer; color: var(--ink-2); padding: 2px 8px; border-radius: 6px; }
+  .icon-btn:hover { background: var(--surface-2); }
+
+  .banner { display: none; margin-bottom: 18px; padding: 12px 16px; border-radius: 10px; background: var(--crit-soft); color: var(--crit-ink); font-weight: 500; }
+  .banner.show { display: flex; gap: 12px; align-items: center; }
+
+  .tooltip { position: fixed; pointer-events: none; background: #111827; color: #f9fafb; padding: 6px 10px; border-radius: 6px; font-size: 12px; z-index: 40; opacity: 0; transition: opacity .08s; }
+
+  @media (max-width: 860px) {
+    .app { grid-template-columns: 1fr; }
+    aside { position: static; height: auto; }
+    nav { grid-template-columns: repeat(3, 1fr); }
+    .side-foot { display: none; }
+    main { padding: 20px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <div class="brand">
+      <div class="logo">P</div>
+      <div><b>Prism</b><small>LLM Gateway · Ops Console</small></div>
+    </div>
+    <nav id="nav">
+      <a href="#overview" data-page="overview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>Overview</a>
+      <a href="#requests" data-page="requests"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Requests<span class="count" id="navReqCount">–</span></a>
+      <a href="#teams" data-page="teams"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c1.9.7 3.1 2.4 3.5 5.2"/></svg>Teams &amp; budgets</a>
+      <a href="#cache" data-page="cache"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg>Semantic cache</a>
+      <a href="#providers" data-page="providers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>Providers</a>
+      <a href="#routing" data-page="routing"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="12" r="2.5"/><path d="M8.5 6h3a3 3 0 0 1 3 3v0a3 3 0 0 0 1 2.2M8.5 18h3a3 3 0 0 0 3-3 3 3 0 0 1 1-2.2"/></svg>Smart routing</a>
+    </nav>
+    <div class="side-foot">
+      <div class="conn"><span class="dot" id="connDot"></span><span id="connText">Connecting…</span></div>
+      <label><input type="checkbox" id="autoRefresh" checked> Auto-refresh every 5s</label>
+      <button id="themeBtn" type="button">Switch to dark theme</button>
+      <button id="tokenBtn" type="button">Change admin token</button>
+    </div>
+  </aside>
+
+  <main>
+    <div class="banner" id="banner"><span id="bannerText"></span><button class="btn" id="bannerBtn" type="button">Enter admin token</button></div>
+    <div id="view"></div>
+  </main>
+</div>
+
+<div class="scrim" id="scrim"></div>
+<div class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+  <header><h3 id="drawerTitle">Request details</h3><span id="drawerBadge"></span><button class="icon-btn" id="drawerClose" aria-label="Close">×</button></header>
+  <div class="body" id="drawerBody"></div>
+</div>
+<div class="tooltip" id="tooltip"></div>
+
+<script>
+/* ======================= Helpers ======================= */
+const $ = (id) => document.getElementById(id);
+const esc = (v) => v === null || v === undefined ? "" :
+  String(v).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+const n = (v) => Number(v || 0);
+const fmtInt = (v) => n(v).toLocaleString();
+const fmtPct = (v, d = 1) => (n(v) * 100).toFixed(d) + "%";
+function fmtUsd(v) {
+  const x = n(v);
+  if (x === 0) return "$0";
+  if (x >= 1) return "$" + x.toFixed(2);
+  if (x >= 0.01) return "$" + x.toFixed(4);
+  return "$" + x.toFixed(8).replace(/0+$/, "");
+}
+function ago(iso) {
+  const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+  if (s < 60) return Math.floor(s) + "s ago";
+  if (s < 3600) return Math.floor(s / 60) + "m ago";
+  if (s < 86400) return Math.floor(s / 3600) + "h ago";
+  return new Date(iso).toLocaleDateString();
+}
+
+const STATUS = {
+  ok:                     { label: "Served",            cls: "good", icon: "✓", group: "served" },
+  cache_hit:              { label: "Cache hit",         cls: "good", icon: "◎", group: "cache" },
+  rejected_auth:          { label: "Invalid key",       cls: "warn", icon: "⊘", group: "rejected" },
+  rejected_invalid:       { label: "Bad request",       cls: "warn", icon: "⊘", group: "rejected" },
+  rejected_unknown_model: { label: "Unknown model",     cls: "warn", icon: "⊘", group: "rejected" },
+  rejected_allowlist:     { label: "Model not allowed", cls: "warn", icon: "⊘", group: "rejected" },
+  rejected_rate_limit:    { label: "Rate limited",      cls: "warn", icon: "⊘", group: "rejected" },
+  rejected_budget:        { label: "Budget exceeded",   cls: "warn", icon: "⊘", group: "rejected" },
+  upstream_error:         { label: "Provider error",    cls: "crit", icon: "✕", group: "error" },
+  stream_error:           { label: "Stream error",      cls: "crit", icon: "✕", group: "error" },
+  internal_error:         { label: "Internal error",    cls: "crit", icon: "✕", group: "error" },
+};
+const statusInfo = (s) => STATUS[s] || { label: s, cls: "neutral", icon: "•", group: "other" };
+const statusBadge = (s) => { const i = statusInfo(s); return `<span class="badge ${i.cls}"><span aria-hidden="true">${i.icon}</span>${esc(i.label)}</span>`; };
+const cacheBadge = (c) => c === "hit" ? `<span class="badge good">Hit</span>` : c === "miss" ? `<span class="badge neutral">Miss</span>`
+  : c === "bypass" ? `<span class="badge neutral">Bypass</span>` : `<span class="faint">—</span>`;
+
+function pctLabel(p) { return p > 0 && p < 0.0001 ? "<0.01%" : (p * 100).toFixed(p < 0.01 && p > 0 ? 2 : 0) + "%"; }
+const servedBy = (r) => r.resolved_provider ? esc(r.resolved_provider + " / " + r.resolved_model)
+  : r.status === "cache_hit" ? `<span class="muted">Prism cache</span>` : `<span class="faint">—</span>`;
+const isIdle = (k) => !n(k.requests) && !n(k.rejected) && !n(k.errors);
+function embeddingLabel(e) {
+  const m = /^remote:([^ ]+)/.exec(e || "");
+  if (!m) return "Offline lexical embedder";
+  return `${esc(m[1].split("/").pop())} <span class="muted">via OpenRouter, offline fallback if unavailable</span>`;
+}
+
+function budgetMeter(spent, budget) {
+  const pct = n(budget) > 0 ? n(spent) / n(budget) : 0;
+  const cls = pct >= 1 ? "crit" : pct >= 0.8 ? "warn" : "";
+  const label = pct >= 1 ? `<span class="badge crit">Exhausted</span>` : pct >= 0.8 ? `<span class="badge warn">Near limit</span>` : "";
+  return `<div class="budget-cell">
+    <div class="line"><span class="num">${fmtUsd(spent)} of ${fmtUsd(budget)}</span><span class="num">${pctLabel(pct)} ${label}</span></div>
+    <div class="meter ${cls}" role="meter" aria-valuenow="${Math.round(pct * 100)}" aria-valuemin="0" aria-valuemax="100"><span style="width:${Math.min(100, pct * 100)}%"></span></div></div>`;
+}
+
+/* ======================= State & API ======================= */
+let token = localStorage.getItem("prismAdminToken") || "prism-admin-dev";
+const state = { usage: null, logs: [], cache: null, health: null, loaded: false };
+const filters = { team: "", status: "", q: "" };
+const ui = { showIdle: false };
+const routingUi = { tryResult: null, evalResult: null, evalBaseline: null, running: false };
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, { ...opts, headers: { "X-Admin-Token": token, "Content-Type": "application/json", ...(opts.headers || {}) } });
+  if (res.status === 401 || res.status === 403) throw Object.assign(new Error("auth"), { auth: true });
+  if (!res.ok) throw new Error(`${path} returned HTTP ${res.status}`);
+  return res.json();
+}
+
+async function refresh() {
+  try {
+    const [usage, logs, cache, health] = await Promise.all([
+      api("/admin/usage"), api("/admin/logs?limit=200"), api("/admin/cache/stats"), api("/admin/providers/health")]);
+    Object.assign(state, { usage, logs: logs.entries || [], cache, health, loaded: true });
+    setConn(true, "Live · updated " + new Date().toLocaleTimeString());
+    $("banner").classList.remove("show");
+    render();
+  } catch (e) {
+    setConn(false, e.auth ? "Admin token rejected" : "Gateway unreachable");
+    $("bannerText").textContent = e.auth
+      ? "The admin token was rejected. Enter the value of PRISM_ADMIN_TOKEN (default: prism-admin-dev)."
+      : "Cannot reach the gateway. Is it running on this host?";
+    $("bannerBtn").style.display = e.auth ? "" : "none";
+    $("banner").classList.add("show");
+    if (!state.loaded) render();
+  }
+}
+function setConn(ok, text) { $("connDot").className = "dot " + (ok ? "live" : "down"); $("connText").textContent = text; }
+
+/* ======================= Pages ======================= */
+const PAGES = {
+  overview: {
+    title: "Overview",
+    desc: "Gateway activity this month at a glance: how much traffic was served, what it cost, and whether anything needs attention.",
+    render: renderOverview },
+  requests: {
+    title: "Requests",
+    desc: "Every call that reached the gateway, including rejected ones. Click a row to see exactly how it was routed, cached, billed and timed.",
+    render: renderRequests },
+  teams: {
+    title: "Teams & budgets",
+    desc: "One virtual key per team. Each key has its own model allowlist, requests-per-minute limit and monthly budget.",
+    render: renderTeams },
+  cache: {
+    title: "Semantic cache",
+    desc: "Repeated or reworded questions are answered from the cache instead of paying a model again. Entries are never shared between teams.",
+    render: renderCache },
+  providers: {
+    title: "Providers",
+    desc: "Health of each upstream model provider over the last 60 seconds, and the fallback order the gateway uses when one fails.",
+    render: renderProviders },
+  routing: {
+    title: "Smart routing",
+    desc: "Requests sent to model \"auto\" are judged for difficulty: simple prompts go to the cheap fast tier, hard ones to the smart tier.",
+    render: renderRouting },
+};
+
+function currentPage() { const p = location.hash.replace("#", ""); return PAGES[p] ? p : "overview"; }
+
+function render() {
+  const page = currentPage();
+  document.querySelectorAll("#nav a").forEach(a => a.classList.toggle("active", a.dataset.page === page));
+  $("navReqCount").textContent = state.loaded ? state.logs.length : "–";
+  const P = PAGES[page];
+  // Preserve focus/caret in text inputs across auto-refresh re-renders.
+  const active = document.activeElement, activeId = active && active.id, caret = active && active.selectionStart;
+  $("view").innerHTML = `<div class="page-head"><div><h1>${P.title}</h1><p>${P.desc}</p></div><div class="actions" id="pageActions"></div></div>`
+    + (state.loaded || page === "routing" ? P.render() : `<div class="card empty">Loading…</div>`);
+  if (activeId && $(activeId)) { const el = $(activeId); el.focus(); if (caret != null && el.setSelectionRange) try { el.setSelectionRange(caret, caret); } catch (_) {} }
+  bindPage(page);
+}
+
+function totals() {
+  const keys = state.usage.keys || [];
+  const sum = (k) => keys.reduce((a, r) => a + n(r[k]), 0);
+  return { keys, requests: sum("requests"), cost: sum("cost_usd"), prompt: sum("prompt_tokens"), completion: sum("completion_tokens"),
+           hits: sum("cache_hits"), rejected: sum("rejected"), errors: sum("errors"), fallbacks: sum("fallbacks") };
+}
+
+function tile(label, value, hint) {
+  return `<div class="card tile"><div class="label">${label}</div><div class="value num">${value}</div><div class="hint">${hint}</div></div>`;
+}
+
+function renderOverview() {
+  const t = totals(), o = state.cache.overall;
+  const served = Math.max(0, t.requests - t.hits);
+  const segs = [
+    { k: "Answered by a model", v: served, c: "var(--series-served)" },
+    { k: "Answered from cache", v: t.hits, c: "var(--series-cache)" },
+    { k: "Rejected by policy", v: t.rejected, c: "var(--warn)" },
+    { k: "Failed upstream", v: t.errors, c: "var(--crit)" },
+  ];
+  const total = segs.reduce((a, s) => a + s.v, 0);
+  const unhealthy = state.health.providers.filter(p => p.configured && !p.healthy);
+  const nearBudget = t.keys.filter(k => n(k.monthly_budget_usd) > 0 && n(k.cost_usd) / n(k.monthly_budget_usd) >= 0.8);
+  const attention = [
+    ...unhealthy.map(p => `<div class="row"><span class="badge crit">✕ Degraded</span><div class="grow"><div class="title">Provider ${esc(p.provider)}</div><div class="meta">${fmtPct(p.error_rate, 0)} errors in the last minute: traffic is going to its fallback</div></div><a href="#providers">View</a></div>`),
+    ...nearBudget.map(k => `<div class="row"><span class="badge ${n(k.cost_usd) >= n(k.monthly_budget_usd) ? "crit" : "warn"}">! Budget</span><div class="grow"><div class="title">${esc(k.team)}</div><div class="meta">${fmtUsd(k.cost_usd)} of ${fmtUsd(k.monthly_budget_usd)} monthly budget used</div></div><a href="#teams">View</a></div>`),
+  ];
+  const recent = state.logs.slice(0, 8);
+
+  return `
+  <div class="tiles">
+    ${tile("Requests answered", fmtInt(t.requests), `${esc(state.usage.from)} to ${esc(state.usage.to)}`)}
+    ${tile("Total spend", fmtUsd(t.cost), `${fmtInt(t.prompt + t.completion)} tokens billed`)}
+    ${tile("Cache hit rate", fmtPct(o.hit_rate), `${fmtInt(o.hits)} answers served for free`)}
+    ${tile("Rejected", fmtInt(t.rejected), "invalid key, allowlist, rate or budget")}
+    ${tile("Provider fallbacks", fmtInt(t.fallbacks), `${fmtInt(t.errors)} requests failed on every provider`)}
+  </div>
+
+  <div class="card" style="margin-bottom:18px">
+    <div class="card-head"><h2>What happened to every request</h2><span class="sub">this month · ${fmtInt(total)} requests</span></div>
+    <div class="card-body">
+      ${total ? `<div class="seg" role="img" aria-label="Request outcomes">${segs.filter(s => s.v).map(s =>
+          `<span style="flex:${s.v};background:${s.c}" data-tip="${esc(s.k)}: ${fmtInt(s.v)} (${(s.v / total * 100).toFixed(1)}%)"></span>`).join("")}</div>
+        <div class="legend">${segs.map(s => `<div class="item"><span class="sw" style="background:${s.c}"></span><span class="muted">${s.k}</span><span class="v num">${fmtInt(s.v)}</span><span class="faint num">${total ? (s.v / total * 100).toFixed(0) : 0}%</span></div>`).join("")}</div>`
+        : `<div class="empty">No traffic yet this month.</div>`}
+    </div>
+  </div>
+
+  <div class="grid cols-2" style="margin-bottom:18px">
+    <div class="card">
+      <div class="card-head"><h2>Needs attention</h2><span class="right">${attention.length ? `<span class="badge warn">${attention.length}</span>` : ""}</span></div>
+      <div class="list">${attention.length ? attention.join("") : `<div class="row"><span class="badge good">✓ All clear</span><div class="grow meta">All providers healthy and every team is under 80% of its budget.</div></div>`}</div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>Providers</h2><span class="sub">last 60 seconds</span><a class="right" href="#providers">Details</a></div>
+      <div class="list">${state.health.providers.map(p => `
+        <div class="row">${providerBadge(p)}<div class="grow"><div class="title">${esc(p.provider)}</div>
+        <div class="meta">${p.requests ? `${fmtInt(p.requests)} calls · p95 ${p.p95_latency_ms ?? "–"} ms` : "No calls in the last minute"}</div></div></div>`).join("")}</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>Latest requests</h2><a class="right" href="#requests">View all</a></div>
+    ${requestTable(recent, true)}
+  </div>`;
+}
+
+function providerBadge(p) {
+  if (!p.configured) return `<span class="badge neutral">Not configured</span>`;
+  return p.healthy ? `<span class="badge good">✓ Healthy</span>` : `<span class="badge crit">✕ Degraded</span>`;
+}
+
+function requestTable(rows, compact) {
+  if (!rows.length) return `<div class="empty">No requests match.</div>`;
+  return `<div class="table-wrap"><table>
+    <thead><tr><th>When</th><th>Team</th><th>Model asked → served by</th><th>Result</th><th>Cache</th>
+      ${compact ? "" : "<th class='r'>Tokens</th>"}<th class="r">Cost</th><th class="r">Latency</th></tr></thead>
+    <tbody>${rows.map(r => `<tr class="click" data-id="${esc(r.request_id)}" tabindex="0">
+      <td title="${esc(new Date(r.created_at).toLocaleString())}">${esc(ago(r.created_at))}</td>
+      <td>${r.team ? esc(r.team) : `<span class="faint">unknown key</span>`}</td>
+      <td><span class="chip">${esc(r.requested_model || "—")}</span>${r.resolved_provider || r.status === "cache_hit" ? ` <span class="faint">→</span> ${servedBy(r)}` : ""}${r.fallback ? ` <span class="badge warn" title="The primary model failed; a fallback served this request">↪ fallback</span>` : ""}</td>
+      <td>${statusBadge(r.status)}${!compact && (r.error || r.route_reason) ? `<div class="note" title="${esc(r.error || r.route_reason)}">${esc(r.error || r.route_reason)}</div>` : ""}</td>
+      <td>${cacheBadge(r.cache)}</td>
+      ${compact ? "" : `<td class="r">${r.prompt_tokens + r.completion_tokens ? fmtInt(r.prompt_tokens + r.completion_tokens) : `<span class="faint">—</span>`}</td>`}
+      <td class="r">${fmtUsd(n(r.cost_usd) + n(r.classifier_cost_usd))}</td>
+      <td class="r">${fmtInt(r.latency_ms)} ms</td>
+    </tr>`).join("")}</tbody></table></div>`;
+}
+
+function renderRequests() {
+  const teams = [...new Set(state.logs.map(r => r.team).filter(Boolean))].sort();
+  const q = filters.q.trim().toLowerCase();
+  const rows = state.logs.filter(r =>
+    (!filters.team || r.team === filters.team) &&
+    (!filters.status || statusInfo(r.status).group === filters.status) &&
+    (!q || [r.requested_model, r.resolved_provider, r.resolved_model, r.route_reason, r.error, r.request_id, r.virtual_key]
+            .some(v => v && String(v).toLowerCase().includes(q))));
+  const opt = (v, l, cur) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(l)}</option>`;
+  return `<div class="card">
+    <div class="filters">
+      <select class="field" id="fTeam" aria-label="Team">${opt("", "All teams", filters.team)}${teams.map(t => opt(t, t, filters.team)).join("")}</select>
+      <select class="field" id="fStatus" aria-label="Result">${opt("", "All results", filters.status)}${opt("served", "Served by a model", filters.status)}${opt("cache", "Cache hits", filters.status)}${opt("rejected", "Rejected", filters.status)}${opt("error", "Errors", filters.status)}</select>
+      <input class="field grow" id="fQuery" placeholder="Search model, provider, reason, error or request id…" value="${esc(filters.q)}">
+      <span class="muted num">${fmtInt(rows.length)} of ${fmtInt(state.logs.length)} recent requests</span>
+    </div>
+    ${requestTable(rows, false)}
+  </div>`;
+}
+
+function renderTeams() {
+  const all = [...state.usage.keys].sort((a, b) => n(b.requests) + n(b.rejected) - n(a.requests) - n(a.rejected));
+  const idle = all.filter(isIdle);
+  const keys = ui.showIdle ? all : all.filter(k => !isIdle(k));
+  return `<div class="card"><div class="table-wrap"><table>
+    <thead><tr><th>Team / virtual key</th><th>Allowed models</th><th class="r">Rate limit</th><th>Monthly budget</th>
+      <th class="r">Requests</th><th class="r">Tokens</th><th class="r">Cache hits</th><th class="r">Rejected</th><th class="r">Errors</th></tr></thead>
+    <tbody>${keys.map(k => `<tr>
+      <td class="who"><b>${esc(k.team)}</b><span class="mono">${esc(k.key || "")}</span></td>
+      <td>${String(k.model_allowlist || "").split(",").filter(Boolean).map(m => `<span class="chip">${esc(m.trim())}</span>`).join("") || `<span class="faint">none</span>`}</td>
+      <td class="r">${fmtInt(k.rpm_limit)}/min</td>
+      <td>${budgetMeter(k.cost_usd, k.monthly_budget_usd)}</td>
+      <td class="r">${fmtInt(k.requests)}</td>
+      <td class="r">${fmtInt(n(k.prompt_tokens) + n(k.completion_tokens))}</td>
+      <td class="r">${k.cache_enabled ? fmtInt(k.cache_hits) : `<span class="faint" title="Cache disabled for this key">off</span>`}</td>
+      <td class="r">${n(k.rejected) ? `<span class="badge warn">${fmtInt(k.rejected)}</span>` : "0"}</td>
+      <td class="r">${n(k.errors) ? `<span class="badge crit">${fmtInt(k.errors)}</span>` : "0"}</td>
+    </tr>`).join("")}</tbody></table></div>
+    ${idle.length ? `<div class="toggle-row"><button class="linkbtn" id="idleToggle" type="button">${ui.showIdle ? "Hide" : "Show"} ${idle.length} key${idle.length > 1 ? "s" : ""} with no traffic this month</button></div>` : ""}</div>
+  <p class="faint" style="margin-top:12px">Spend is computed from provider-reported token usage and the price table. A request is admitted while spend is below the budget, so the last admitted request can take a team slightly over its limit.</p>`;
+}
+
+function renderCache() {
+  const c = state.cache, o = c.overall;
+  const sorted = [...c.per_key].sort((a, b) => (b.cache_enabled - a.cache_enabled) || n(b.hits) - n(a.hits));
+  const quiet = sorted.filter(r => !r.cache_enabled && !n(r.entries) && !n(r.hits) && !n(r.misses));
+  const rows = ui.showIdle ? sorted : sorted.filter(r => !quiet.includes(r));
+  return `
+  <div class="tiles">
+    ${tile("Hit rate", fmtPct(o.hit_rate), "share of cache lookups that were hits")}
+    ${tile("Hits", fmtInt(o.hits), "answers served without calling a model")}
+    ${tile("Misses", fmtInt(o.misses), "looked up, no close match, model called")}
+    ${tile("Bypassed", fmtInt(o.bypass), "cache off for the key, or time-sensitive prompt")}
+  </div>
+  <div class="grid cols-2" style="grid-template-columns: 2fr 1fr; margin-bottom: 18px">
+    <div class="card">
+      <div class="card-head"><h2>By team</h2></div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Team</th><th>Status</th><th class="r">Match threshold</th><th class="r">Stored answers</th><th class="r">Hits</th><th class="r">Misses</th><th>Hit rate</th></tr></thead>
+        <tbody>${rows.map(r => `<tr>
+          <td><b>${esc(r.team)}</b></td>
+          <td>${r.cache_enabled ? `<span class="badge good">On</span>` : `<span class="badge neutral">Off</span>`}</td>
+          <td class="r">${r.cache_enabled && r.similarity_threshold != null ? n(r.similarity_threshold).toFixed(2) : `<span class="faint">—</span>`}</td>
+          <td class="r">${fmtInt(r.entries)}</td><td class="r">${fmtInt(r.hits)}</td><td class="r">${fmtInt(r.misses)}</td>
+          <td>${r.cache_enabled ? `<div style="display:flex;align-items:center;gap:10px"><div class="meter" style="flex:1"><span style="width:${n(r.hit_rate) * 100}%;background:var(--series-cache)"></span></div><span class="num" style="min-width:48px;text-align:right">${fmtPct(r.hit_rate, 0)}</span></div>` : `<span class="faint">—</span>`}</td>
+        </tr>`).join("")}</tbody></table></div>
+      ${quiet.length ? `<div class="toggle-row"><button class="linkbtn" id="idleToggle" type="button">${ui.showIdle ? "Hide" : "Show"} ${quiet.length} team${quiet.length > 1 ? "s" : ""} with the cache turned off</button></div>` : ""}
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>How matching works</h2></div>
+      <div class="card-body" style="display:grid;gap:12px;font-size:13.5px">
+        <div><b>1. Same team, same model, same conversation.</b> <span class="muted">Only entries from the same key and requested model, with identical earlier messages, are considered.</span></div>
+        <div><b>2. Numbers must match exactly.</b> <span class="muted">"Refund order 1234" never reuses the answer for order 5678.</span></div>
+        <div><b>3. Meaning must be close enough.</b> <span class="muted">The question is embedded and compared with stored ones; a hit needs similarity at or above the team's threshold.</span></div>
+        <dl class="kv" style="margin-top:6px;grid-template-columns:110px 1fr">
+          <dt>Embedding</dt><dd>${embeddingLabel(c.embedding)}</dd>
+          <dt>Expiry</dt><dd>${esc(c.ttl_hours)} hours</dd>
+        </dl>
+      </div>
+    </div>
+  </div>`;
+}
+
+function renderProviders() {
+  const h = state.health;
+  return `
+  <div class="grid cols-3" style="margin-bottom:18px">
+    ${h.providers.map(p => `<div class="card provider-card"><div class="card-body">
+      <div style="display:flex;align-items:center;gap:10px"><h2 style="margin:0;font-size:17px">${esc(p.provider)}</h2><span style="margin-left:auto">${providerBadge(p)}</span></div>
+      <div class="stats">
+        <div class="stat"><div class="k">Calls (60s)</div><div class="v num">${fmtInt(p.requests)}</div></div>
+        <div class="stat"><div class="k">Error rate</div><div class="v num" style="${n(p.error_rate) >= .5 ? "color:var(--crit-ink)" : ""}">${p.requests ? fmtPct(p.error_rate, 0) : "–"}</div></div>
+        <div class="stat"><div class="k">p50</div><div class="v num">${p.p50_latency_ms != null ? fmtInt(p.p50_latency_ms) + "<small class='muted'> ms</small>" : "–"}</div></div>
+        <div class="stat"><div class="k">p95</div><div class="v num">${p.p95_latency_ms != null ? fmtInt(p.p95_latency_ms) + "<small class='muted'> ms</small>" : "–"}</div></div>
+      </div>
+    </div></div>`).join("")}
+  </div>
+  <div class="grid cols-2">
+    <div class="card">
+      <div class="card-head"><h2>Fallback chains</h2><span class="sub">tried left to right</span></div>
+      <div class="list">${(h.aliases || []).map(a => `<div class="row"><span class="chip" style="min-width:58px;text-align:center"><b>${esc(a.alias)}</b></span>
+        <div class="chain"><span class="node primary">${esc(a.primary)}</span>${(a.fallbacks || []).map(f => `<span class="arrow">→</span><span class="node">${esc(f)}</span>`).join("")}</div></div>`).join("")}
+        <div class="row"><span class="chip" style="min-width:58px;text-align:center"><b>auto</b></span><div class="meta">Judged per request: simple → <b>fast</b>, complex → <b>smart</b> · router: ${esc(h.auto_router)}</div></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>How failover works</h2></div>
+      <div class="card-body" style="display:grid;gap:10px;font-size:13.5px">
+        <div><b>Transient errors</b> <span class="muted">(5xx, connection resets) are retried up to 3 times with exponential backoff (200 ms, 400 ms).</span></div>
+        <div><b>Timeouts and rate limits</b> <span class="muted">skip straight to the next model in the chain: no point waiting on a slow provider.</span></div>
+        <div><b>Degraded providers</b> <span class="muted">(at least 50% errors over 4 or more calls in 60 s) move to the back of the chain. One probe request is sent after 5 s; a success restores them.</span></div>
+        <div><b>Every fallback is visible</b> <span class="muted">in the <span class="mono">x-prism-fallback</span> header and in the request log.</span></div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function renderRouting() {
+  const t = routingUi.tryResult, ev = routingUi.evalResult, base = routingUi.evalBaseline;
+  return `
+  <div class="grid cols-2" style="margin-bottom:18px">
+    <div class="card">
+      <div class="card-head"><h2>Try the router</h2><span class="sub">classifies only, no model is called for the answer</span></div>
+      <div class="card-body" style="display:grid;gap:12px">
+        <textarea class="field" id="tryPrompt" placeholder="Type a prompt, e.g. 'Prove that the square root of 2 is irrational.'">${esc(routingUi.tryPrompt || "")}</textarea>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn primary" id="tryBtn" type="button">Classify prompt</button>
+          <button class="btn" type="button" data-sample="Prove that the square root of 2 is irrational.">Short but hard</button>
+          <button class="btn" type="button" data-sample="Here is our on-call roster: Mon Asha, Tue Ben, Wed Chen, Thu Dana, Fri Eli, Sat Fatima, Sun Gus. Who is on call on Thursday?">Long but easy</button>
+        </div>
+        ${t ? (t.error ? `<div class="callout" style="background:var(--crit-soft)">${esc(t.error)}</div>` : `
+          <div class="callout"><div>
+            <div style="display:flex;gap:10px;align-items:center;margin-bottom:6px">
+              <span class="badge ${t.tier === "smart" ? "info" : "good"}" style="font-size:13px">Routes to ${esc(t.tier)}</span>
+              <span class="muted">${esc(t.difficulty)} · decided by ${esc(t.method)} · judge cost ${fmtUsd(t.cost_usd)}</span></div>
+            <div>${esc(t.reason)}</div></div></div>`) : ""}
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>Run the labeled eval</h2><span class="sub">accuracy against expected tiers</span></div>
+      <div class="card-body" style="display:grid;gap:12px">
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <select class="field" id="evalFile" aria-label="Eval set">
+            <option value="routing_eval.jsonl">Provided set (20 cases)</option>
+            <option value="routing_eval_holdout.jsonl">Hold-out set (20 cases)</option></select>
+          <select class="field" id="evalClassifier" aria-label="Classifier">
+            <option value="router">Live router (LLM judge)</option>
+            <option value="heuristic">Offline heuristic</option>
+            <option value="length">Length-only baseline</option></select>
+          <button class="btn primary" id="evalBtn" type="button" ${routingUi.running ? "disabled" : ""}>${routingUi.running ? "Running…" : "Run eval"}</button>
+        </div>
+        <div class="faint" style="font-size:12.5px">The LLM judge takes about 20 seconds for 20 prompts and costs under $0.001.</div>
+        ${ev ? `<div style="display:flex;gap:28px;align-items:flex-end;flex-wrap:wrap">
+            <div><div class="muted" style="font-size:12.5px">${esc(ev.classifier)}</div><div style="font-size:34px;font-weight:700" class="num">${fmtPct(ev.accuracy, 0)}</div><div class="faint num">${ev.correct} of ${ev.total} correct</div></div>
+            ${base ? `<div><div class="muted" style="font-size:12.5px">length-only baseline</div><div style="font-size:34px;font-weight:700;color:var(--ink-3)" class="num">${fmtPct(base.accuracy, 0)}</div><div class="faint num">${base.correct} of ${base.total} correct</div></div>` : ""}
+          </div>` : ""}
+      </div>
+    </div>
+  </div>
+  ${ev ? `<div class="card"><div class="card-head"><h2>Per-case results</h2><span class="sub">${esc(ev.file || "")}</span></div>
+    <div class="table-wrap"><table><thead><tr><th>Case</th><th>Expected</th><th>Routed to</th><th>Result</th><th>What it is</th><th>Reason given</th></tr></thead>
+    <tbody>${ev.cases.map(c => `<tr><td class="mono">${esc(c.id)}</td><td><span class="chip">${esc(c.expected)}</span></td><td><span class="chip">${esc(c.actual)}</span></td>
+      <td>${c.correct ? `<span class="badge good">✓ Correct</span>` : `<span class="badge crit">✕ Wrong</span>`}</td>
+      <td class="muted">${esc(c.note)}</td><td class="wrap">${esc(c.reason)}</td></tr>`).join("")}</tbody></table></div></div>` : ""}`;
+}
+
+/* ======================= Interactions ======================= */
+function bindPage(page) {
+  document.querySelectorAll("tr.click").forEach(tr => {
+    tr.addEventListener("click", () => openDrawer(tr.dataset.id));
+    tr.addEventListener("keydown", e => { if (e.key === "Enter") openDrawer(tr.dataset.id); });
+  });
+  if ($("idleToggle")) $("idleToggle").onclick = () => { ui.showIdle = !ui.showIdle; render(); };
+  if (page === "requests" && $("fTeam")) {
+    $("fTeam").onchange = e => { filters.team = e.target.value; render(); };
+    $("fStatus").onchange = e => { filters.status = e.target.value; render(); };
+    $("fQuery").oninput = e => { filters.q = e.target.value; render(); };
+  }
+  if (page === "routing") {
+    $("tryPrompt").oninput = e => { routingUi.tryPrompt = e.target.value; };
+    document.querySelectorAll("[data-sample]").forEach(b => b.onclick = () => { routingUi.tryPrompt = b.dataset.sample; tryRoute(); });
+    $("tryBtn").onclick = tryRoute;
+    $("evalBtn").onclick = runEval;
+    if (routingUi.evalFile) $("evalFile").value = routingUi.evalFile;
+    if (routingUi.evalClassifier) $("evalClassifier").value = routingUi.evalClassifier;
+  }
+}
+
+async function tryRoute() {
+  const prompt = (routingUi.tryPrompt || "").trim();
+  if (!prompt) return;
+  $("tryBtn").disabled = true; $("tryBtn").textContent = "Classifying…";
+  try { routingUi.tryResult = await api("/admin/routing/classify", { method: "POST", body: JSON.stringify({ prompt }) }); }
+  catch (e) { routingUi.tryResult = { error: "Could not classify: " + e.message }; }
+  render();
+}
+
+async function runEval() {
+  routingUi.evalFile = $("evalFile").value; routingUi.evalClassifier = $("evalClassifier").value;
+  routingUi.running = true; render();
+  const q = (c) => `/admin/routing/eval?classifier=${encodeURIComponent(c)}&file=${encodeURIComponent(routingUi.evalFile)}`;
+  try {
+    const [ev, base] = await Promise.all([api(q(routingUi.evalClassifier), { method: "POST" }),
+      routingUi.evalClassifier === "length" ? null : api(q("length"), { method: "POST" })]);
+    routingUi.evalResult = { ...ev, file: routingUi.evalFile }; routingUi.evalBaseline = base;
+  } catch (e) { routingUi.evalResult = null; alert("Eval failed: " + e.message); }
+  routingUi.running = false; render();
+}
+
+function openDrawer(id) {
+  const r = state.logs.find(x => x.request_id === id);
+  if (!r) return;
+  const row = (k, v) => `<dt>${k}</dt><dd>${v}</dd>`;
+  const dash = `<span class="faint">—</span>`;
+  $("drawerBadge").innerHTML = statusBadge(r.status);
+  $("drawerBody").innerHTML = `
+    <section><h4>Request</h4><dl class="kv">
+      ${row("Time", esc(new Date(r.created_at).toLocaleString()))}
+      ${row("Request id", `<span class="mono">${esc(r.request_id)}</span>`)}
+      ${row("Team / key", `${esc(r.team || "unknown")} · <span class="mono">${esc(r.virtual_key || "—")}</span>`)}
+      ${row("HTTP status", esc(r.http_status))}
+      ${row("Streaming", r.stream ? "Yes (server-sent events)" : "No")}
+    </dl></section>
+    <section><h4>Routing</h4><dl class="kv">
+      ${row("Model asked for", `<span class="chip">${esc(r.requested_model || "—")}</span>`)}
+      ${row("Served by", servedBy(r))}
+      ${row("Fallback used", r.fallback ? `<span class="badge warn">↪ Yes: primary failed</span>` : "No")}
+      ${row("Retries", esc(r.retries))}
+      ${row("Route reason", r.route_reason ? esc(r.route_reason) : dash)}
+    </dl></section>
+    <section><h4>Cache</h4><dl class="kv">
+      ${row("Result", cacheBadge(r.cache))}
+      ${row("Best similarity", r.cache_similarity != null ? n(r.cache_similarity).toFixed(4) : dash)}
+    </dl></section>
+    <section><h4>Tokens &amp; cost</h4><dl class="kv">
+      ${row("Prompt tokens", fmtInt(r.prompt_tokens))}
+      ${row("Completion tokens", fmtInt(r.completion_tokens))}
+      ${row("Model cost", fmtUsd(r.cost_usd))}
+      ${row("Router judge cost", fmtUsd(r.classifier_cost_usd))}
+      ${row("Total billed", `<b>${fmtUsd(n(r.cost_usd) + n(r.classifier_cost_usd))}</b>`)}
+    </dl></section>
+    <section><h4>Timing</h4><dl class="kv">
+      ${row("Total latency", fmtInt(r.latency_ms) + " ms")}
+      ${row("Upstream provider", r.upstream_latency_ms != null ? fmtInt(r.upstream_latency_ms) + " ms" : dash)}
+      ${row("Gateway overhead", r.upstream_latency_ms != null ? fmtInt(r.latency_ms - r.upstream_latency_ms) + " ms" : dash)}
+    </dl></section>
+    ${r.error ? `<section><h4>Error</h4><div class="callout" style="background:var(--crit-soft);color:var(--crit-ink)">${esc(r.error)}</div></section>` : ""}
+    <p class="faint" style="font-size:12px;margin:0">Prompt and response text are not logged, by design.</p>`;
+  $("drawer").classList.add("open"); $("scrim").classList.add("open");
+  $("drawerClose").focus();
+}
+function closeDrawer() { $("drawer").classList.remove("open"); $("scrim").classList.remove("open"); }
+$("drawerClose").onclick = closeDrawer;
+$("scrim").onclick = closeDrawer;
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeDrawer(); });
+
+// Hover tooltip for chart segments.
+const tip = $("tooltip");
+document.addEventListener("mousemove", e => {
+  const t = e.target.closest && e.target.closest("[data-tip]");
+  if (!t) { tip.style.opacity = 0; return; }
+  tip.textContent = t.dataset.tip; tip.style.opacity = 1;
+  tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + "px"; tip.style.top = (e.clientY + 16) + "px";
+});
+
+function promptToken() {
+  const v = prompt("Admin token (PRISM_ADMIN_TOKEN):", token);
+  if (v !== null && v.trim()) { token = v.trim(); localStorage.setItem("prismAdminToken", token); refresh(); }
+}
+$("tokenBtn").onclick = promptToken;
+$("bannerBtn").onclick = promptToken;
+
+function applyTheme(t) {
+  document.documentElement.dataset.theme = t;
+  $("themeBtn").textContent = t === "dark" ? "Switch to light theme" : "Switch to dark theme";
+}
+applyTheme(localStorage.getItem("prismTheme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+$("themeBtn").onclick = () => { const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; localStorage.setItem("prismTheme", t); applyTheme(t); };
+
+window.addEventListener("hashchange", () => { closeDrawer(); render(); window.scrollTo(0, 0); });
+setInterval(() => {
+  // Don't re-render under the user while they read a request's details or an eval is running.
+  if ($("autoRefresh").checked && !$("drawer").classList.contains("open") && !routingUi.running) refresh();
+}, 5000);
+render();
+refresh();
+</script>
+</body>
+</html>

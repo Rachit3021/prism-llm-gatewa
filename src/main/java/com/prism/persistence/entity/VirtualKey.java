@@ -120,4 +120,68 @@ public class VirtualKey {
     public OffsetDateTime getExpiresAt() {
         return expiresAt;
     }
+
+    // ----- Gateway policy (V5) -----
+
+    // Masked, display-safe form of the raw key (e.g. "prism-sk-sea…2b3c").
+    @Column(name = "key_hint", length = 40)
+    private String keyHint;
+
+    // Comma-separated aliases / models this key may request.
+    @Column(name = "model_allowlist", nullable = false)
+    private String modelAllowlist = "";
+
+    @Column(name = "tpm_limit")
+    private Integer tpmLimit;
+
+    @Column(name = "cache_enabled", nullable = false)
+    private boolean cacheEnabled;
+
+    @Column(name = "cache_similarity_threshold", precision = 5, scale = 4)
+    private BigDecimal cacheSimilarityThreshold;
+
+    public String getKeyHint() {
+        return keyHint;
+    }
+
+    public java.util.List<String> getModelAllowlist() {
+        if (modelAllowlist == null || modelAllowlist.isBlank()) {
+            return java.util.List.of();
+        }
+        return java.util.Arrays.stream(modelAllowlist.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
+    }
+
+    public Integer getTpmLimit() {
+        return tpmLimit;
+    }
+
+    public boolean isCacheEnabled() {
+        return cacheEnabled;
+    }
+
+    public BigDecimal getCacheSimilarityThreshold() {
+        return cacheSimilarityThreshold;
+    }
+
+    // Applies policy from seed data (idempotent re-seeding on startup).
+    public void applyPolicy(
+            String keyHint,
+            BigDecimal monthlyBudgetUsd,
+            int rpmLimit,
+            Integer tpmLimit,
+            java.util.List<String> modelAllowlist,
+            boolean cacheEnabled,
+            BigDecimal cacheSimilarityThreshold) {
+        this.keyHint = keyHint;
+        this.monthlyBudgetUsd = monthlyBudgetUsd;
+        this.rpmLimit = rpmLimit;
+        this.tpmLimit = tpmLimit;
+        this.modelAllowlist = String.join(",", modelAllowlist);
+        this.cacheEnabled = cacheEnabled;
+        this.cacheSimilarityThreshold = cacheSimilarityThreshold;
+        this.active = true;
+    }
 }

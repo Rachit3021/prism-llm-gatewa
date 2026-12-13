@@ -1,88 +1,54 @@
-
 package com.prism.api.exception;
 
 import com.prism.api.DTO.ChatCompletionError;
-import com.prism.metering.BudgetExceededException;
-import com.prism.metering.RateLimitExceededException;
-
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-// Handles exceptions globally across REST controllers.
+/** Maps every failure to an OpenAI-style error body: {"error": {"message", "type", "code"}}. */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
-    // Handles custom request validation errors.
-    @ExceptionHandler(RequestValidationException.class)
-    public ResponseEntity<ChatCompletionError> handleValidationException(
-            RequestValidationException exception) {
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
-        ChatCompletionError error = new ChatCompletionError(
-                new ChatCompletionError.ErrorDetail(
-                        exception.getMessage(),
-                        "invalid_request_error",
-                        exception.getErrorCode()
-                )
-        );
-
-        return ResponseEntity
-                .status(HttpStatus.BAD_REQUEST)
-                .body(error);
+    @ExceptionHandler(GatewayException.class)
+    public ResponseEntity<ChatCompletionError> handleGateway(GatewayException e) {
+        return error(e.getStatus(), e.getMessage(), e.getType(), e.getCode());
     }
 
-    // Handles general invalid argument errors.
+    @ExceptionHandler({HttpMessageNotReadableException.class, HttpMediaTypeNotSupportedException.class})
+    public ResponseEntity<ChatCompletionError> handleUnreadable(Exception e) {
+        return error(HttpStatus.BAD_REQUEST, "Request body must be valid JSON", "invalid_request_error",
+                "invalid_json");
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<ChatCompletionError> handleIllegalArgument(
-            IllegalArgumentException exception) {
-
-        ChatCompletionError error = new ChatCompletionError(
-                new ChatCompletionError.ErrorDetail(
-                        exception.getMessage(),
-                        "invalid_request_error",
-                        "invalid_request"
-                )
-        );
-
-        return ResponseEntity
-                .status(HttpStatus.BAD_REQUEST)
-                .body(error);
+    public ResponseEntity<ChatCompletionError> handleIllegalArgument(IllegalArgumentException e) {
+        return error(HttpStatus.BAD_REQUEST, e.getMessage(), "invalid_request_error", "invalid_request");
     }
 
-    // Handles monthly budget limit violations.
-    @ExceptionHandler(BudgetExceededException.class)
-    public ResponseEntity<ChatCompletionError> handleBudgetExceeded(
-            BudgetExceededException exception) {
-
-        ChatCompletionError error = new ChatCompletionError(
-                new ChatCompletionError.ErrorDetail(
-                        exception.getMessage(),
-                        "insufficient_quota",
-                        "insufficient_quota"
-                )
-        );
-
-        return ResponseEntity
-                .status(HttpStatus.TOO_MANY_REQUESTS)
-                .body(error);
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ChatCompletionError> handleUnexpected(Exception e) {
+        // Never echo internal details (which could include upstream data) to the client.
+        log.error("Unhandled error", e);
+        return error(HttpStatus.INTERNAL_SERVER_ERROR, "Internal gateway error", "server_error", "internal_error");
     }
 
-    // Handles requests-per-minute limit violations.
-    @ExceptionHandler(RateLimitExceededException.class)
-    public ResponseEntity<ChatCompletionError> handleRateLimitExceeded(
-            RateLimitExceededException exception) {
-
-        ChatCompletionError error = new ChatCompletionError(
-                new ChatCompletionError.ErrorDetail(
-                        exception.getMessage(),
-                        "rate_limit_error",
-                        "rate_limit_exceeded"
-                )
-        );
-
-        return ResponseEntity
-                .status(HttpStatus.TOO_MANY_REQUESTS)
-                .body(error);
+    public static ResponseEntity<ChatCompletionError> error(HttpStatus status, String message, String type,
+                                                            String code) {
+        // Header contract on every response: a rejected/failed request was not served or cached and costs 0.
+        return ResponseEntity.status(status)
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("x-prism-provider", "none")
+                .header("x-prism-cache", "bypass")
+                .header("x-prism-fallback", "false")
+                .header("x-prism-cost-usd", "0")
+                .body(new ChatCompletionError(new ChatCompletionError.ErrorDetail(message, type, code)));
     }
 }

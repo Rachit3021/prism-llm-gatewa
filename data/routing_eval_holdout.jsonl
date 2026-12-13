@@ -1,0 +1,20 @@
+{"id": "hold_001", "expected_tier": "fast", "note": "short fact", "prompt": "Which planet is closest to the sun?"}
+{"id": "hold_002", "expected_tier": "fast", "note": "simple formatting", "prompt": "Turn this list into a comma-separated line: apples, bananas, cherries, dates."}
+{"id": "hold_003", "expected_tier": "fast", "note": "simple acronym", "prompt": "What does the acronym SQL stand for?"}
+{"id": "hold_004", "expected_tier": "fast", "note": "long input, trivial count", "prompt": "Here are the attendees for Friday's workshop: Alice, Bob, Carmen, Deepak, Elena, Farid, Grace, Hiro, Ines, Jamal, Kenji, Laila, Marco, Nadia, Oscar, Priyanka, Quentin, Rosa. How many attendees are there?"}
+{"id": "hold_005", "expected_tier": "fast", "note": "simple summary of short text", "prompt": "Summarize in one sentence: The meeting was moved from Tuesday to Thursday because the projector was broken and the vendor could not fix it until Wednesday."}
+{"id": "hold_006", "expected_tier": "fast", "note": "simple unit question", "prompt": "How many milliseconds are in 2.5 seconds?"}
+{"id": "hold_007", "expected_tier": "fast", "note": "simple spelling fix", "prompt": "Fix the spelling in this sentence: 'Teh databse was unavailible for an hour.'"}
+{"id": "hold_008", "expected_tier": "fast", "note": "long config, trivial lookup", "prompt": "Given the following config: host=db.internal, port=5432, user=reporting, pool_size=20, timeout_ms=3000, ssl=true, replica=db-replica.internal, schema=analytics. What is the configured pool size?"}
+{"id": "hold_009", "expected_tier": "fast", "note": "simple greeting", "prompt": "Write a friendly one-line greeting for a support chat widget."}
+{"id": "hold_010", "expected_tier": "fast", "note": "simple yes/no fact", "prompt": "Is JSON a subset of JavaScript object literal syntax?"}
+{"id": "hold_011", "expected_tier": "smart", "note": "short but hard math", "prompt": "Show that there are infinitely many prime numbers."}
+{"id": "hold_012", "expected_tier": "smart", "note": "short but needs analysis", "prompt": "Why might a hash join be slower than a nested loop join for some queries?"}
+{"id": "hold_013", "expected_tier": "smart", "note": "concurrency bug reasoning", "prompt": "Two threads increment a shared counter without synchronization 1000 times each. What final values are possible and why?"}
+{"id": "hold_014", "expected_tier": "smart", "note": "architecture design", "prompt": "Design an idempotent payment webhook handler that survives retries, duplicate deliveries, and out-of-order events."}
+{"id": "hold_015", "expected_tier": "smart", "note": "algorithm with complexity", "prompt": "Give an algorithm to find the k most frequent words in a stream of billions of words using limited memory, and analyze its complexity."}
+{"id": "hold_016", "expected_tier": "smart", "note": "estimation", "prompt": "Roughly how much storage would it take to keep one year of tweets? Walk through your assumptions."}
+{"id": "hold_017", "expected_tier": "smart", "note": "trade-off recommendation", "prompt": "Should a 5-person startup use Kubernetes or a managed PaaS for its first product? Argue both sides and recommend one."}
+{"id": "hold_018", "expected_tier": "smart", "note": "incident diagnosis", "prompt": "After enabling HTTP/2 our tail latency got worse but median improved. What could explain this and how would you investigate?"}
+{"id": "hold_019", "expected_tier": "smart", "note": "security reasoning", "prompt": "Explain how a timing attack could leak an API key from a naive string comparison and how to prevent it."}
+{"id": "hold_020", "expected_tier": "smart", "note": "planning with rollback", "prompt": "Plan the rollout of a breaking API change to 200 external clients with minimal disruption, including deprecation and rollback steps."}

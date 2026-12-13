@@ -1,98 +1,65 @@
-
 package com.prism.security;
 
-// Marks this class as a Spring configuration class.
-import org.springframework.context.annotation.Configuration;
-
-// Allows Spring to register managed objects.
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
-
-// Provides Spring Security's filter chain.
-import org.springframework.security.web.SecurityFilterChain;
-
-// Provides HTTP security configuration.
+import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-
-// Provides the standard filter ordering.
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
-// Prevents Spring Boot from registering our filter directly with Tomcat.
-import org.springframework.boot.web.servlet.FilterRegistrationBean;
-
-// Prevents Spring Boot from creating its default in-memory user.
-import org.springframework.security.core.userdetails.UserDetailsService;
-
-// Represents an unknown username in Spring Security.
-import org.springframework.security.core.userdetails.UsernameNotFoundException;
-
+/**
+ * Two credential types: virtual keys for the data plane (/v1/**) and an admin token for the
+ * admin plane (/admin/**). The console page and health endpoint are public; the console asks
+ * for the admin token and sends it with every API call.
+ */
 @Configuration
 public class SecurityConfig {
 
-    // Our custom filter authenticates Prism virtual API keys.
-    private final VirtualKeyAuthenticationFilter virtualKeyAuthenticationFilter;
-
-    // Constructor injection supplies the custom filter.
-    public SecurityConfig(
-            VirtualKeyAuthenticationFilter virtualKeyAuthenticationFilter) {
-        this.virtualKeyAuthenticationFilter = virtualKeyAuthenticationFilter;
-    }
-
-    // Defines the security rules for incoming HTTP requests.
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http)
-            throws Exception {
-
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, VirtualKeyAuthenticationFilter keyFilter,
+                                                   AdminTokenFilter adminFilter) throws Exception {
         http
-                // Disable CSRF for our stateless Bearer-token API.
                 .csrf(csrf -> csrf.disable())
-
-                // Define which endpoints require authentication.
+                .httpBasic(b -> b.disable())
+                .formLogin(f -> f.disable())
+                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        // Health checks are publicly accessible.
-                        .requestMatchers("/actuator/health").permitAll()
-
-                        // All Prism API endpoints require a valid virtual key.
-                        .requestMatchers("/v1/**").authenticated()
-
-                        // Other endpoints remain public temporarily.
-                        .anyRequest().permitAll()
-                )
-
-                // Run our virtual-key filter before username/password authentication.
-                .addFilterBefore(
-                        virtualKeyAuthenticationFilter,
-                        UsernamePasswordAuthenticationFilter.class
-                );
-
-        // Build the configured Spring Security filter chain.
+                        // Streaming responses complete on an ASYNC dispatch; the request was already
+                        // authorized on its initial dispatch.
+                        .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ASYNC,
+                                jakarta.servlet.DispatcherType.ERROR).permitAll()
+                        .requestMatchers("/v1/**").hasRole("CLIENT")
+                        .requestMatchers("/admin/**").hasRole("ADMIN")
+                        .anyRequest().permitAll())
+                .addFilterBefore(keyFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(adminFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }
 
-    // Disables automatic servlet registration of our custom filter.
+    // Keep the custom filters inside the Spring Security chain only (no double registration).
     @Bean
-    public FilterRegistrationBean<VirtualKeyAuthenticationFilter>
-    virtualKeyFilterRegistration() {
-
-        // Create a registration object for our existing filter.
-        FilterRegistrationBean<VirtualKeyAuthenticationFilter> registration =
-                new FilterRegistrationBean<>(virtualKeyAuthenticationFilter);
-
-        // Keep the filter inside Spring Security's chain only.
+    public FilterRegistrationBean<VirtualKeyAuthenticationFilter> keyFilterRegistration(
+            VirtualKeyAuthenticationFilter filter) {
+        FilterRegistrationBean<VirtualKeyAuthenticationFilter> registration = new FilterRegistrationBean<>(filter);
         registration.setEnabled(false);
-
         return registration;
     }
 
-    // Supplies a fallback user service so Spring Boot does not create
-    // its default in-memory username and generated development password.
+    @Bean
+    public FilterRegistrationBean<AdminTokenFilter> adminFilterRegistration(AdminTokenFilter filter) {
+        FilterRegistrationBean<AdminTokenFilter> registration = new FilterRegistrationBean<>(filter);
+        registration.setEnabled(false);
+        return registration;
+    }
+
+    // Prevents Spring Boot from creating a default in-memory user with a generated password.
     @Bean
     public UserDetailsService userDetailsService() {
-
-        // No username/password accounts are supported by this API.
         return username -> {
-            throw new UsernameNotFoundException(
-                    "Username/password authentication is not supported"
-            );
+            throw new UsernameNotFoundException("Username/password authentication is not supported");
         };
     }
 }

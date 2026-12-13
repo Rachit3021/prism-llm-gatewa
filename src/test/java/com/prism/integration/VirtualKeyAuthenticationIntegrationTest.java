@@ -6,7 +6,7 @@ import com.prism.persistence.entity.VirtualKey;
 import com.prism.persistence.repository.TenantRepository;
 import com.prism.persistence.repository.VirtualKeyRepository;
 import com.prism.security.VirtualKeyAuthenticationService;
-import com.prism.service.VirtualKeyService;
+import com.prism.security.VirtualKeyHasher;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,9 +30,9 @@ class VirtualKeyAuthenticationIntegrationTest {
     @Autowired
     private VirtualKeyRepository virtualKeyRepository;
 
-    // Inject the service that creates virtual API keys.
+    // Inject the hasher used to store keys (only the hash is persisted).
     @Autowired
-    private VirtualKeyService virtualKeyService;
+    private VirtualKeyHasher virtualKeyHasher;
 
     // Inject the real authentication service.
     @Autowired
@@ -54,24 +54,22 @@ class VirtualKeyAuthenticationIntegrationTest {
         // Save the tenant in PostgreSQL.
         Tenant savedTenant = tenantRepository.saveAndFlush(tenant);
 
-        // Act: create a virtual key using the actual service.
-        VirtualKeyService.CreatedVirtualKey result =
-                virtualKeyService.createVirtualKey(
-                        savedTenant,
-                        "Authentication Test Key",
-                        new BigDecimal("100.00"),
-                        60,
-                        null
-                );
-
-        // Retrieve the original API key shown only during creation.
-        String rawKey = result.rawKey();
+        // Act: store a virtual key the way the seed loader does - only its hash is persisted.
+        String rawKey = "prism_integration_" + java.util.UUID.randomUUID();
+        virtualKeyRepository.saveAndFlush(new VirtualKey(
+                savedTenant,
+                "Authentication Test Key",
+                virtualKeyHasher.hash(rawKey),
+                new BigDecimal("100.00"),
+                60,
+                null
+        ));
 
         // Assert: confirm that the original key has the Prism prefix.
         assertTrue(rawKey.startsWith("prism_"));
 
         // Act: authenticate using the original API key.
-        Optional<VirtualKey> authenticatedKey =
+        Optional<com.prism.security.ApiKeyPrincipal> authenticatedKey =
                 authenticationService.authenticate(rawKey);
 
         // Assert: authentication should succeed.
@@ -80,17 +78,14 @@ class VirtualKeyAuthenticationIntegrationTest {
         // Assert: verify the authenticated key belongs to our tenant.
         assertEquals(
                 savedTenant.getId(),
-                authenticatedKey.get().getTenant().getId()
+                authenticatedKey.get().tenantId()
         );
 
-        // Assert: verify the key name.
-        assertEquals(
-                "Authentication Test Key",
-                authenticatedKey.get().getName()
-        );
+        // Assert: verify the key's RPM limit was carried into the principal.
+        assertEquals(60, authenticatedKey.get().rpmLimit());
 
         // Act: try authenticating with an incorrect key.
-        Optional<VirtualKey> invalidKey =
+        Optional<com.prism.security.ApiKeyPrincipal> invalidKey =
                 authenticationService.authenticate("prism_wrong_key");
 
         // Assert: an incorrect key must be rejected.

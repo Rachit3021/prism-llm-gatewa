@@ -1,20 +1,18 @@
-
 package com.prism.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.reactive.function.client.WebClient;
 
-// Provides shared configuration for the WebClient HTTP client.
+/**
+ * Shared WebClient builder for the provider adapters. Required: Spring Boot 4 does not auto-configure
+ * a {@link WebClient.Builder} for an MVC application.
+ */
 @Configuration
 public class WebClientConfig {
 
-    // Creates a WebClient.Builder bean that Spring can inject
-    // wherever an HTTP client builder is required.
     @Bean
     public WebClient.Builder webClientBuilder() {
-
-        // Return a fresh WebClient builder.
         return WebClient.builder();
     }
 }
