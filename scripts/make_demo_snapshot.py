@@ -47,8 +47,8 @@ def generate_traffic(base, alpha_admin):
         time.sleep(0.3)
         return status
 
-    def alpha(mode):
-        http(alpha_admin, "POST", {"mode": mode}, timeout=5)
+    def alpha(config):
+        http(alpha_admin, "POST", config, timeout=5)
 
     out = []
     everyday = ["What is a message queue and when should I use one?", "Explain how server-sent events work.",
@@ -68,11 +68,11 @@ def generate_traffic(base, alpha_admin):
     out.append(chat("research", "smart", "Review this design: a single Postgres primary for 50k writes/sec.",
                     system="You are a senior backend engineer. Be concise."))
     out.append(chat("research", "fast", "List three uses of Redis.", stream=True))
-    alpha("down")                                                            # failover drill
+    alpha({"mode": "down"})                                                  # failover drill
     out += [chat("research", "fast", f"Failover check: what is {t}?") for t in ["DNS", "TLS", "a load balancer"]]
-    alpha("flaky")
+    alpha({"mode": "ok", "fail_rate": 0.5})                                  # flaky: half the calls fail
     out += [chat("research", "fast", f"Flaky provider request {i}: define latency.") for i in range(1, 5)]
-    alpha("ok")
+    alpha({"mode": "ok", "fail_rate": 0, "latency_ms": 0})
     out.append(chat("research", "fast", "Provider restored: what is an API gateway?"))
     out += [chat("budget", "fast", q) for q in ["This should exceed the tiny budget.", "And this one too."]]
     for i in range(14):                                                      # burst past 10 requests/minute

@@ -14,7 +14,7 @@ configured for the routing judge (`openai/gpt-4.1-nano`) and embeddings (`openai
 | Failure drill (down / slow / flaky / restore / all down) | all behave as designed |
 | Rejection paths | 401 · 400 · 404 · 403 · 429 · 402 · 502, distinct `type`s |
 | Gateway overhead (cache off) | **p50 7.5 ms, p95 11 ms** |
-| `./mvnw test` | **47 tests, 0 failures** |
+| `./mvnw test` | **49 tests, 0 failures** |
 
 ---
 
@@ -237,7 +237,7 @@ of seconds, at zero model cost. The trade-off is configurable:
 
 ## 8. Automated tests
 
-`./mvnw test`: **47 tests, 0 failures**. Integration tests run against the real Postgres.
+`./mvnw test`: **49 tests, 0 failures**. Integration tests run against the real Postgres.
 
 | Area | What is asserted |
 |---|---|

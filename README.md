@@ -14,13 +14,14 @@ Built with Java 21 · Spring Boot 4 · PostgreSQL 16 + pgvector · Flyway · Web
 |---|---|
 | **Console demo** (instant, read-only) | **<https://rachit3021.github.io/prism-llm-gatewa/>**: the ops console on GitHub Pages, showing a snapshot of a real test run (requests, failover drill, cache hits, rate-limit and budget rejections, routing eval). Nothing to start; nothing is live. |
 | **GitHub Codespaces** (one click, runs in the browser) | [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/Rachit3021/prism-llm-gatewa?quickstart=1) <br>Starts PostgreSQL, both mock providers and the gateway, then opens the ops console (first start ~3–5 min). Admin token: `prism-admin-dev`. |
-| **Docker** (only Docker needed: no Java, Maven or Python) | `docker compose -f docker-compose.demo.yml up -d --build`, then open <http://localhost:8080> |
+| **Docker** (only Docker needed: no Java, Maven or Python) | `docker compose -f docker-compose.demo.yml up -d --build`, then open <http://localhost:8080>. Full guide: [Run with Docker](#run-with-docker). |
 | **Live link for a review call** | The author can share a temporary public link to a running copy (Cloudflare quick tunnel, no OpenRouter key). |
 
 Then follow **[docs/TRY_IT.md](docs/TRY_IT.md)**: a 5-minute walkthrough of streaming, the cache, budgets, rate
 limits, smart routing and live failover.
 
-- [Quick start](#quick-start)
+- [Run with Docker](#run-with-docker)
+- [Run from source](#run-from-source-development)
 - [Seeded demo keys](#seeded-demo-keys)
 - [API](#api)
 - [Architecture](#architecture)
@@ -30,9 +31,179 @@ limits, smart routing and live failover.
 
 ---
 
-## Quick start
+## Run with Docker
 
-Prerequisites: Java 21+, Docker, Python 3.9+ (for the mock providers and the provided scripts).
+The whole solution runs in Docker with one command: **no Java, Maven, Python or PostgreSQL** needed on your
+machine, only [Docker](https://docs.docker.com/get-docker/) (Docker Desktop on Windows/macOS, or Docker
+Engine + the Compose plugin on Linux; Compose v2.20+).
+
+### What runs
+
+`docker-compose.demo.yml` starts four containers on a private network:
+
+| Container | Image | Role | Host port |
+|---|---|---|---|
+| `gateway` | built from [`Dockerfile`](Dockerfile) (or the prebuilt `ghcr.io/rachit3021/prism-llm-gatewa`) | Prism: API, ops console, admin API | `8080` |
+| `postgres` | `pgvector/pgvector:pg16` | tenants, keys, usage, request logs, semantic cache (pgvector) | not exposed |
+| `alpha` | `python:3.12-slim` + `scripts/mock_provider.py` | mock provider #1 (primary), with failure injection | `127.0.0.1:9001` |
+| `beta` | `python:3.12-slim` + `scripts/mock_provider.py` | mock provider #2 (fallback) | `127.0.0.1:9002` |
+
+```
+ client ──► gateway :8080 ──► alpha :9001 ─┐ mock OpenAI-compatible providers
+                │        └──► beta  :9002 ─┘ (alpha fails → beta serves)
+                │        └──► OpenRouter (optional: LLM routing judge + embeddings)
+                ▼
+            postgres (pgvector)
+```
+
+Every container has a health check. The gateway starts only after PostgreSQL and both mocks are healthy, and
+reports healthy itself once `GET /healthz` returns 200 (schema migrated, demo keys seeded, database reachable).
+
+### 1. Start
+
+```bash
+git clone https://github.com/Rachit3021/prism-llm-gatewa.git
+cd prism-llm-gatewa
+docker compose -f docker-compose.demo.yml up -d --build --wait
+```
+
+The first build downloads Maven dependencies and takes 3–5 minutes; later starts take seconds. `--wait`
+returns when all containers are healthy. Faster alternative, skipping the Java build by pulling the image
+GitHub Actions publishes on every push:
+
+```bash
+docker compose -f docker-compose.demo.yml pull
+docker compose -f docker-compose.demo.yml up -d --no-build --wait
+```
+
+### 2. Check it
+
+```bash
+docker compose -f docker-compose.demo.yml ps          # all four: (healthy)
+curl http://localhost:8080/healthz                     # {"status":"ok","database":"up"}
+```
+
+- **Ops console:** <http://localhost:8080> · admin token `prism-admin-dev` (see [configuration](#configuration-docker)).
+- **First request:**
+
+  ```bash
+  curl -i http://localhost:8080/v1/chat/completions \
+    -H "Authorization: Bearer prism-sk-search-1a2b3c" -H "Content-Type: application/json" \
+    -d '{"model":"fast","messages":[{"role":"user","content":"What is a message queue?"}]}'
+  ```
+
+  Look for the `x-prism-provider`, `x-prism-cache`, `x-prism-fallback` and `x-prism-cost-usd` headers. Send
+  it again: `x-prism-cache: hit`, cost `0`.
+
+The four [seeded demo keys](#seeded-demo-keys) are created automatically on first start.
+
+### 3. Run the provided tests (in containers)
+
+The test scripts run in throwaway Python containers on the same network, so no Python is needed:
+
+```bash
+docker compose -f docker-compose.demo.yml run --rm smoke-test     # contract checks: expect 0 failed
+docker compose -f docker-compose.demo.yml run --rm load-test      # 30-request burst at a 10 RPM key: 10 accepted, 20 x 429
+docker compose -f docker-compose.demo.yml run --rm routing-eval   # smart routing vs the length-only baseline
+docker compose -f docker-compose.demo.yml run --rm routing-eval --file routing_eval_holdout.jsonl
+```
+
+They belong to the `test` profile, so `up` never starts them. Results recorded for this repository are in
+[docs/VERIFICATION_REPORT.md](docs/VERIFICATION_REPORT.md). The load test uses the free-tier key's 1-minute
+window: wait a minute before running it again.
+
+### 4. Try failover
+
+The mocks' failure-injection API is published on localhost only:
+
+```bash
+curl -X POST http://localhost:9001/admin/config -d '{"mode":"down"}'    # alpha fails every request
+curl -si http://localhost:8080/v1/chat/completions \
+  -H "Authorization: Bearer prism-sk-research-4d5e6f" -H "Content-Type: application/json" \
+  -d '{"model":"fast","messages":[{"role":"user","content":"hi"}]}' | grep -i x-prism
+#   x-prism-provider: beta/beta-small   x-prism-fallback: true
+curl -X POST http://localhost:9001/admin/config -d '{"mode":"ok"}'      # restore
+```
+
+Other settings: `{"mode":"rate_limited"}` (every request → 429), `{"fail_rate":0.5}` (half fail with 500),
+`{"latency_ms":3000}` (slower than the gateway's timeout → failover). Reset with
+`{"mode":"ok","fail_rate":0,"latency_ms":0}`. More steps:
+[docs/TRY_IT.md](docs/TRY_IT.md).
+
+### Configuration (Docker)
+
+Set variables in your shell or in a `.env` file next to `docker-compose.demo.yml` (Compose reads it
+automatically; it is git-ignored). Restart with `up -d` after a change.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `PRISM_ADMIN_TOKEN` | `prism-admin-dev` | admin API / ops console token. **Change it** if the port is reachable by others. |
+| `OPENROUTER_API_KEY` | *(empty)* | enables the LLM routing judge and remote embeddings. Without it, the offline heuristic router and lexical embedder are used; everything else is identical. |
+| `OPENROUTER_BASE_URL` | `https://openrouter.ai/api/v1` | OpenRouter endpoint |
+| `PRISM_PORT` | `8080` | host port of the gateway |
+| `ALPHA_PORT` / `BETA_PORT` | `9001` / `9002` | host ports of the mocks' control API (bound to 127.0.0.1) |
+| `PRISM_JAVA_OPTS` | `-XX:MaxRAMPercentage=75` | JVM options, e.g. `-Xmx300m -XX:+UseSerialGC` on a 1 GB machine |
+| `PRISM_IMAGE` | `ghcr.io/rachit3021/prism-llm-gatewa:latest` | gateway image to pull or tag the local build as |
+
+Example `.env`:
+
+```properties
+PRISM_ADMIN_TOKEN=change-me-to-a-long-random-string
+OPENROUTER_API_KEY=sk-or-...
+PRISM_PORT=8080
+```
+
+The database credentials are internal to the Compose network (PostgreSQL's port is not published).
+Gateway behaviour (providers, aliases, fallback chains, retries, cache threshold, router) is configured by the
+[data files](#data-files-data) baked into the image; rebuild with `--build` after editing them.
+
+### Logs, stop, reset
+
+```bash
+docker compose -f docker-compose.demo.yml logs -f gateway     # follow gateway logs
+docker compose -f docker-compose.demo.yml stop                # stop, keep data
+docker compose -f docker-compose.demo.yml down                # remove containers, keep the database volume
+docker compose -f docker-compose.demo.yml down -v             # remove everything, including the database
+```
+
+### The gateway image
+
+- **Multi-stage build** ([`Dockerfile`](Dockerfile)): Maven + JDK 21 compiles the jar; only the jar and
+  `data/` are copied into an `eclipse-temurin:21-jre` runtime image (about 600 MB, no build tools).
+- Dependencies are resolved in their own layer, so code changes rebuild in seconds.
+- Runs as a **non-root** user (uid 10001); has a Docker `HEALTHCHECK` on `/healthz`.
+- Secrets never enter the image: `.env`, `.git` and build output are excluded by [`.dockerignore`](.dockerignore);
+  keys are passed as environment variables at run time.
+- Unit tests are not run during the image build (the integration tests need a live PostgreSQL); run them with
+  `./mvnw test` (see below).
+- Published for `linux/amd64` by [GitHub Actions](.github/workflows/docker-image.yml) on every push to `main`.
+
+Standalone, against your own PostgreSQL with pgvector:
+
+```bash
+docker build -t prism-gateway .
+docker run -p 8080:8080 \
+  -e DB_URL=jdbc:postgresql://<host>:5432/prism -e DB_USER=prism_user -e DB_PASSWORD=<password> \
+  -e PRISM_ALPHA_URL=http://<alpha-host>:9001/v1 -e PRISM_BETA_URL=http://<beta-host>:9002/v1 \
+  -e PRISM_ADMIN_TOKEN=<token> prism-gateway
+```
+
+### Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| `port is already allocated` | Another program uses 8080/9001/9002: set `PRISM_PORT`, `ALPHA_PORT`, `BETA_PORT` in `.env`. |
+| `gateway` stays `starting`/`unhealthy` | `docker compose -f docker-compose.demo.yml logs gateway`; usually the database is still initialising: wait, or `down -v` and start again. |
+| Console shows "Admin token rejected" | Enter the value of `PRISM_ADMIN_TOKEN` (default `prism-admin-dev`). |
+| Build fails downloading dependencies | Network/proxy issue during the Maven stage; retry, or use the prebuilt image (`pull` + `up --no-build`). |
+| Load test shows fewer than 10 accepted | The key's 1-minute window still holds an earlier run: wait a minute. |
+| Out of memory on a small machine | Set `PRISM_JAVA_OPTS="-Xmx300m -Xss512k -XX:+UseSerialGC"`. |
+
+---
+
+## Run from source (development)
+
+Prerequisites: Java 21+, Docker (for PostgreSQL), Python 3.9+ (for the mock providers and the provided scripts).
 
 ```bash
 # 1. Database (PostgreSQL 16 with pgvector)
@@ -144,6 +315,7 @@ includes upstream response bodies; those go to the server log only.
 | `GET /admin/usage?key=&from=&to=` | totals for a key over a window (inclusive UTC dates, default: this month): requests, prompt/completion tokens, cost, cache hits/misses, rejections, errors, fallbacks, month-to-date spend. Without `key`: one row per key. |
 | `GET /admin/logs?key=&limit=` | recent request log entries, newest first |
 | `GET /admin/cache/stats` | hits, misses, hit rate — overall and per key, entry counts, embedding mode |
+| `GET /healthz` *(public, no token)* | `200 {"status":"ok","database":"up"}` when the gateway and its database are up, else `503`; used by the Docker health checks |
 | `GET /admin/providers/health` | per-provider error rate, p50/p95 latency, healthy/degraded, alias chains, active router |
 | `POST /admin/routing/eval?classifier=&file=` | runs a labeled eval file through a classifier (`router`, `llm`, `heuristic`, `length`) |
 | `POST /admin/routing/classify` | `{"prompt": "..."}` → tier, method, reason (no upstream call) |
